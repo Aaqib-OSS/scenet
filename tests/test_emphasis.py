@@ -275,6 +275,7 @@ class TestPanelCore:
                 font_size=35.0,
                 line_height=43.75,
                 tail=Tail(start=(0, 0), end=(1, 1)),
+                setting=(),
                 runs=((CoreRun(text="I said", face=Face.REGULAR),),),
             )
 
@@ -290,6 +291,7 @@ class TestPanelCore:
                 font_size=35.0,
                 line_height=43.75,
                 tail=Tail(start=(0, 0), end=(1, 1)),
+                setting=(),
                 runs=((CoreRun(text="I told", face=Face.REGULAR),),),
             )
 
@@ -342,7 +344,7 @@ class TestEmitters:
         core = _panel(_say("I _told_ you."))
         (balloon,) = core.balloons
         svg = render(core, live_text=True)
-        found = re.search(r'<text x="([0-9.]+)"', svg)
+        found = re.search(r'<text x="([0-9.]+)[ "]', svg)
         assert found is not None
         start = float(found.group(1))
         width = Typeface().measure(styled("I _told_ you."), balloon.font_size)
