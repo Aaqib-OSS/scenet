@@ -344,6 +344,8 @@ it is written, and says what to write instead.
 
 ### Fixed
 
+- **The weekly mutation run kills mutants again, rather than calling a third of them suspicious** (#535): pytest escapes a hand-given test id that is not plain ASCII a second time in a second session in the same process, which mutmut runs, so mutmut asked for tests by ids that no longer existed; those ids are now plain ASCII, and a test holds every id of the suite to it.
+
 - **A long caption or balloon is lettered in a fraction of a second, not minutes** (#547): the line breaker wrapped the text afresh for every run of words and measured each line glyph by glyph again, so an 83-word caption took a minute under the weekly fuzzer and a 2,000-character one hours; the block chosen is the same, to the bit, and the fuzzer's minimise and replay step no longer stops at a crash file.
 
 - **A failed MCP tool call no longer holds a thread's stack until the next garbage
