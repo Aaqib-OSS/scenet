@@ -344,6 +344,16 @@ it is written, and says what to write instead.
 - **The documentation roadmap links to the release milestones and to each deferred feature's
   issue** (#397). The status page also records settled exclusions with their reasons.
 
+### Removed
+
+- **The old editor schema URLs under `https://azias.github.io/scenet/schemas/` are retired** (#404).
+  In existing `# yaml-language-server: $schema=` directives, replace `azias.github.io`
+  with `creatoan.github.io`. The first line of a panel document becomes
+
+  ```text
+  # yaml-language-server: $schema=https://creatoan.github.io/scenet/schemas/panel.schema.json
+  ```
+
 ### Fixed
 
 - **The weekly mutation run kills mutants again, rather than calling a third of them suspicious** (#535): pytest escapes a hand-given test id that is not plain ASCII a second time in a second session in the same process, which mutmut runs, so mutmut asked for tests by ids that no longer existed; those ids are now plain ASCII, and a test holds every id of the suite to it.
@@ -398,6 +408,7 @@ it is written, and says what to write instead.
   finding of that file's rule. Each file is read up to a bound, 8 MiB for a document, a puppet
   file or an artwork contract, 128 MiB for a picture and 64 MiB for a font, in the new
   `scenet.limits`, and one larger is refused by its size before it is read.
+- **Print PDFs use the ICC registry's exact description of their printing condition** (#404).
 - **A PNG is inflated for print no further than its header says** (#379): a few kilobytes that
   inflated to gigabytes were decompressed whole. Data that inflates past or short of the header's
   pixels is refused, and so is a colour type or bit depth PNG does not define, which was an
