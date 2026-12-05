@@ -38,19 +38,34 @@ Verified, by a session that ran it (2026-12-05):
   main checkout, has them after a `git pull`; a session in a worktree does not.
 - The guard hook is live in worktree sessions, and so the project's `settings.json` is loaded there:
   in a worktree session the guard refused `gh pr comment` and `git tag` (2026-12-05).
+- Hooks in a subagent's front matter (`hooks:` with `--always`) are honoured: `scenet-reviewer`
+  had `git tag -d` refused by the guard (2026-12-05).
+
+Observed by the maintainer, not from a recorded run: the `effort:` line of an agent's front matter
+works.
 
 **Not verified:**
 
-- The `model:` and `effort:` lines of the agents' own front matter. The call above named the
-  model itself, which overrides the file, so it does not show that the file's `model: opus` is
-  honoured; nothing records the effort a subagent ran at. Treat both as requests.
-- Hooks in an agent's front matter (`hooks:` with `--always`): that Claude Code honours them for
-  subagents. If it does not, only the advisors' prompt keeps them from posting.
-- **Anything on Windows. Nothing here was run on Windows.** The launcher tries `python3`, then
-  `python`, and skips one that does not run (the Microsoft Store's `python3` stub exits 9009),
-  but this is a shell loop: it needs a shell and a working Python on `PATH`. Without them the hook
-  errors, which Claude Code does not treat as a refusal, and the guard is off. Backslashes in
-  paths are read as slashes, tested on a path, not on a machine.
+- The `model:` line of the agents' own front matter. The call above named the model itself,
+  which overrides the file, so it does not show that the file's `model: opus` is honoured. Treat
+  it as a request.
+- **A live session on Windows.** The launcher was run on `windows-latest` (2026-12-05, `windows.yml`
+  on `tests/test_agent_guard.py`, `TestTheLauncher`): under Git Bash, the registered command read
+  from `settings.json`, with `CLAUDE_PROJECT_DIR` a Windows path inside `.claude/worktrees/`,
+  refused `git tag --annotate x` with the guard's deny decision and said nothing about
+  `git tag -l`; the same held when a `python3` that exits 9009 stood on `PATH` ahead of
+  `python`. That stand-in is a script, not the Microsoft Store's own `python3.exe`, and the hook
+  was run by the runner's Python, not by Claude Code: that Claude Code on Windows finds Git Bash,
+  loads this `settings.json` and honours the hook is not verified. Without a shell and a working
+  Python on `PATH` the hook errors, which Claude Code does not treat as a refusal, and the guard
+  is off.
+- **Windows on ARM64.** `windows.yml` can be dispatched with `-f runner=windows-11-arm` (on
+  demand only: never required, never in `ci.yml`). On 2026-12-05 that run **failed before any
+  test ran**: `uv sync --frozen --all-groups` could not build `cryptography` 50.0.2 (pulled in by
+  `scenet[mcp]` → `mcp` → `pyjwt[crypto]`), for which no Windows ARM64 wheel was used and whose
+  source build lacks OpenSSL. uv and Python themselves installed (`aarch64-pc-windows-msvc`). So
+  the launcher has not run on ARM64; that is a finding about the dependency set, not a verdict on
+  the guard.
 
 ## Rules the fleet enforces
 
