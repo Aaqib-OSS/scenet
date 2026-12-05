@@ -1,0 +1,115 @@
+# Agents
+
+The repository carries the files an AI coding agent needs to work on it without the usual
+mistakes. They are plain files under `.claude/`, read by Claude Code; nothing here is needed to
+build, test or release Scenet, and a contributor who uses no agent never meets them.
+
+They exist to remove the waste that is not the work: a brief that forgot a rule, a session that
+says "done" with a red check, a comment posted on an issue by mistake, a risky change merged
+unread. They cost nothing until used: a skill is text loaded on demand, a hook is a script, and a
+subagent costs what any run of the same model costs.
+
+## What is there
+
+| Piece | Kind | What it does |
+|---|---|---|
+| `.claude/hooks/guard_public_actions.py` | hook | Refuses, inside a session's worktree, the actions an agent may not take: comments, reviews, closing, issue, label, release and repository changes, tags, pushes to anything but the branch the worktree has checked out (not `main`, not another session's, no `--all`, `--mirror`, deletes or plain force pushes), writing `gh api` calls, `gh pr merge`. It reads the command as a shell does, so quoted text and heredocs are not commands, and it sees through `env`, `sudo`, subshells, `$(...)` and `bash -c '...'`. Outside a worktree it has no opinion. |
+| `.claude/settings.json` | settings | Registers the hook. It holds no `deny` rule on purpose: a project rule cannot be overridden from a lower scope, so it would also bind the maintainer's own tags and pushes. |
+| `scenet-brief` | skill | The template for briefing an implementation session: standing rules, stop conditions, variants. |
+| `scenet-done-check` | skill and script | `done_check.py <PR>` decides from facts whether a pull request is done: checks, scope, CHANGELOG, prepush, goldens, gates touched, risky areas, outside branches, public comments. |
+| `scenet-orchestrate` | skill | The playbook of the session that coordinates several others: model and effort per task, launching, ledger, handoff, status. It reads the maintainer's own preferences from their own memory, never from the repository. |
+| `scenet-reviewer`, `scenet-architect` | subagents | Read-only Opus advisors: an independent review of a risky pull request, and design advice before architecture or Core-format work. |
+| `scenet-areas` | skill | Short cards for the Core format, the solver, and testing and mutation: files, invariants, what to regenerate, traps. |
+| `scripts/status.sh` | script | Live pull request state and, if given, the orchestrator's ledger; no model involved. |
+
+Their tests are `tests/test_agent_guard.py`, `tests/test_done_check.py`,
+`tests/test_agent_files.py` (which also runs the status script's filter, if `jq` is installed) and
+`tests/test_agent_types.py`, which holds the two Python scripts to basedpyright's strict check:
+that tool skips every folder whose name starts with a dot, so `.claude/` is checked on copies.
+
+## What has been checked, and what has not
+
+Verified, by a session that ran it (2026-12-05):
+
+- A Sonnet session that called the Agent tool with `model: opus` got a subagent whose transcript
+  shows only `claude-opus-5-5` requests, and so did a call to a project agent.
+- Project agents (`.claude/agents/`) are loaded only from the **main checkout**: a session in a
+  worktree did not list them, one in the main checkout did. The orchestrator, which runs in the
+  main checkout, has them after a `git pull`; a session in a worktree does not.
+
+**Not verified:**
+
+- The `model:` and `effort:` lines of the agents' own front matter. The call above named the
+  model itself, which overrides the file, so it does not show that the file's `model: opus` is
+  honoured; nothing records the effort a subagent ran at. Treat both as requests.
+- The hook in a live session, and whether the project's `settings.json` is loaded in a worktree
+  session at all. The hook's rules are tested on about two hundred commands
+  (`tests/test_agent_guard.py`), and its launcher is run, but its registration with Claude Code is
+  not. **After this merges, verify it once**: in a fresh worktree session, run
+  `gh pr merge --help` (allowed), then `git tag --annotate x` (refused, with the guard's
+  message).
+- Hooks in an agent's front matter (`hooks:` with `--always`): that Claude Code honours them for
+  subagents. If it does not, only the advisors' prompt keeps them from posting.
+- **Anything on Windows. Nothing here was run on Windows.** The launcher tries `python3`, then
+  `python`, and skips one that does not run (the Microsoft Store's `python3` stub exits 9009),
+  but this is a shell loop: it needs a shell and a working Python on `PATH`. Without them the hook
+  errors, which Claude Code does not treat as a refusal, and the guard is off. Backslashes in
+  paths are read as slashes, tested on a path, not on a machine.
+
+## Rules the fleet enforces
+
+- Agents never take a public action. Text for an issue or a pull request goes in the agent's
+  report; a maintainer posts it.
+- A gate is never lowered to go green: a threshold, a skipped test, an ignore, a workflow. The
+  done-check flags it and a maintainer decides. A new mutation leg's threshold is its measured
+  score rounded down.
+- Risky changes are reviewed by an independent reviewer before merge: the Core format, the
+  solver, workflows, anything at a security boundary. So is every outside contribution, which is
+  also read in full by the person merging it.
+
+## Changing or disabling it
+
+The hook is the one piece that runs code on a contributor's machine each time an agent uses a
+shell. **A change to `.claude/hooks/`, to `.claude/agents/` (the advisors start the guard from
+their own front matter), to `.claude/settings.json` or to `done_check.py` is reviewed line by line,
+like a change to a workflow.** The done-check flags these paths as a gate
+touched. The reason is plain: a session's `$CLAUDE_PROJECT_DIR` is its own worktree, so an agent
+can edit the guard that guards it, and only a reviewer reading the diff stops that.
+
+Hooks from every settings scope run together, so a user or local setting cannot remove the
+project's hook. The one switch is `disableAllHooks`, which also turns off your own hooks. To
+remove the guard for everyone, delete the entry in `.claude/settings.json` in a pull request.
+
+The hook has no opinion in a maintainer's own checkout, so a maintainer can still comment, tag,
+release and merge there. It is a guardrail against mistakes, not a sandbox: a command assembled
+where it cannot read it, such as `bash -c "$(...)"` or a script it runs, gets through, and it is
+no substitute for the branch protection on `main`. It fails open: input it cannot parse blocks
+nothing.
+
+**What the guard does not do.** It stops accidents; it is not a boundary against an agent that
+means to get round it. It reads commands, so it does not see:
+
+- text piped or heredoc'd into a shell it cannot read, or a script a command runs;
+- a git alias or configuration set elsewhere than on the command line, `git push` through a tool it
+  does not know, or a `gh` alias the user made (`gh co 1`);
+- `git -C ../another-worktree push --force-with-lease`, which is allowed on purpose: "its own
+  branch" means the one checked out in the directory the push runs in;
+- a `gh pr review --approve` without text, which the done-check's "public comments" row cannot
+  list (it reads comments, not reviews).
+
+A command that runs in a worktree is guarded from anywhere: in the main checkout, `git -C
+.claude/worktrees/x tag v1` is refused and `git worktree remove .claude/worktrees/x && gh pr merge
+--auto` is not, because only the first runs inside a worktree.
+
+**The advisors.** `scenet-reviewer` and `scenet-architect` cannot edit files, but they have
+`Bash`, which they need for `gh pr view` and `git log`. What keeps them from posting is the
+guard, which they start with `--always` (see above for what is not verified), and their prompt.
+
+## Files that must stay true
+
+- A skill's `description` is what an agent matches a request against; it says when to use the
+  skill. Do not put a colon followed by a space in it, which breaks the front matter.
+- The area cards name files and commands. A test checks that every path a card names exists;
+  when a card and the repository disagree, the repository wins, and the card is fixed.
+- The mutation clean run copies `.claude/agents/`, `.claude/hooks/`, `.claude/skills/` and
+  `.claude/settings.json` (`also_copy` in `pyproject.toml`), because tests read them.
