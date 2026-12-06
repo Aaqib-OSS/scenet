@@ -95,6 +95,96 @@ class TestParsing:
         rollup = [{"name": "a", "status": "COMPLETED", "conclusion": conclusion}]
         assert dc.parse_checks(rollup)[0].outcome == "red"
 
+    @staticmethod
+    def _run(
+        name: str, started: str, conclusion: str, status: str = "COMPLETED"
+    ) -> "dict[str, str]":
+        done = "0001-01-01T00:00:00Z" if not conclusion else started
+        return {
+            "name": name,
+            "status": status,
+            "conclusion": conclusion,
+            "startedAt": started,
+            "completedAt": done,
+        }
+
+    def test_a_cancelled_run_of_an_old_head_is_superseded_by_a_green_one(self, dc: ModuleType):
+        rollup = [
+            self._run("Lint", "2026-12-06T21:00:00Z", "SUCCESS"),
+            self._run("Lint", "2026-12-06T20:00:00Z", "CANCELLED"),
+        ]
+        assert [(c.name, c.outcome) for c in dc.parse_checks(rollup)] == [("Lint", "green")]
+
+    def test_a_new_failure_supersedes_an_old_success(self, dc: ModuleType):
+        rollup = [
+            self._run("Lint", "2026-12-06T21:00:00Z", "FAILURE"),
+            self._run("Lint", "2026-12-06T20:00:00Z", "SUCCESS"),
+        ]
+        assert [(c.name, c.outcome) for c in dc.parse_checks(rollup)] == [("Lint", "red")]
+
+    def test_a_new_run_still_going_supersedes_an_old_failure(self, dc: ModuleType):
+        rollup = [
+            self._run("Lint", "2026-12-06T20:00:00Z", "FAILURE"),
+            self._run("Lint", "2026-12-06T21:00:00Z", "", "IN_PROGRESS"),
+        ]
+        assert [(c.name, c.outcome) for c in dc.parse_checks(rollup)] == [("Lint", "running")]
+
+    def test_distinct_names_are_all_kept(self, dc: ModuleType):
+        rollup = [
+            self._run("a", "2026-12-06T20:00:00Z", "FAILURE"),
+            self._run("b", "2026-12-06T21:00:00Z", "SUCCESS"),
+        ]
+        assert [(c.name, c.outcome) for c in dc.parse_checks(rollup)] == [
+            ("a", "red"),
+            ("b", "green"),
+        ]
+
+    def test_without_timestamps_the_last_entry_of_a_name_wins(self, dc: ModuleType):
+        rollup = [
+            {"name": "Lint", "status": "COMPLETED", "conclusion": "FAILURE"},
+            {"name": "Lint", "status": "COMPLETED", "conclusion": "SUCCESS"},
+            {"context": "legacy", "state": "FAILURE"},
+            {"context": "legacy", "state": "SUCCESS"},
+        ]
+        assert [(c.name, c.outcome) for c in dc.parse_checks(rollup)] == [
+            ("Lint", "green"),
+            ("legacy", "green"),
+        ]
+
+    def test_a_queued_run_with_the_zero_start_time_supersedes_an_old_success(self, dc: ModuleType):
+        zero = "0001-01-01T00:00:00Z"
+        rollup = [
+            self._run("Lint", "2026-12-06T20:00:00Z", "SUCCESS"),
+            {
+                "name": "Lint",
+                "status": "QUEUED",
+                "conclusion": "",
+                "startedAt": zero,
+                "completedAt": zero,
+            },
+        ]
+        assert [(c.name, c.outcome) for c in dc.parse_checks(rollup)] == [("Lint", "running")]
+
+    def test_an_untimed_unfinished_entry_makes_the_name_running(self, dc: ModuleType):
+        rollup = [
+            {"name": "Lint", "status": "QUEUED", "conclusion": ""},
+            self._run("Lint", "2026-12-06T20:00:00Z", "SUCCESS"),
+        ]
+        assert [(c.name, c.outcome) for c in dc.parse_checks(rollup)] == [("Lint", "running")]
+
+    def test_the_same_job_name_in_two_workflows_is_judged_apart(self, dc: ModuleType):
+        red = {**self._run("Report", "2026-12-06T20:00:00Z", "FAILURE"), "workflowName": "A"}
+        green = {**self._run("Report", "2026-12-06T21:00:00Z", "SUCCESS"), "workflowName": "B"}
+        checks = dc.parse_checks([red, green])
+        assert [(c.name, c.outcome) for c in checks] == [("Report", "red"), ("Report", "green")]
+
+    def test_a_status_context_is_ordered_by_its_start_time(self, dc: ModuleType):
+        rollup = [
+            {"context": "ci", "state": "SUCCESS", "startedAt": "2026-12-06T21:00:00Z"},
+            {"context": "ci", "state": "FAILURE", "startedAt": "2026-12-06T20:00:00Z"},
+        ]
+        assert [(c.name, c.outcome) for c in dc.parse_checks(rollup)] == [("ci", "green")]
+
     def test_a_line_that_looks_like_a_header_is_kept_inside_a_hunk(self, dc: ModuleType):
         diff = diff_of(src__a_py=["+++ not a header", "--- nor this", "+--x"])
         assert dc.lines_by_file(diff)["src/a.py"] == ["+++ not a header", "--- nor this", "+--x"]

@@ -130,21 +130,40 @@ class Row:
     detail: str
 
 
+ZERO_TIME = "0001-01-01T00:00:00Z"  # how `gh` writes a time that does not exist yet
+
+
+def _real_time(value: "str | None") -> str:
+    """A timestamp, or "" when it is missing or the zero time of a run that has not started."""
+    return "" if not value or value == ZERO_TIME else value
+
+
 def parse_checks(rollup: "list[dict[str, str]]") -> "list[Check]":
-    """Read the rollup's check runs (`name`, `status`, `conclusion`) and status contexts."""
-    checks: list[Check] = []
-    for item in rollup:
+    """Read the rollup's check runs and status contexts, one result per workflow and name.
+
+    After a force-push the rollup keeps the old head's runs beside the new ones. A name (within
+    its workflow, when `workflowName` is given) is judged by its latest entry: the one that started
+    last (`startedAt`; a running check has no real `completedAt`), the later one in the list when
+    times are missing or tie. Cautious: an unfinished entry with no real start time always wins,
+    since it may be newer than anything timed.
+    """
+    latest: dict[tuple[str, str], tuple[tuple[int, str, int], Check]] = {}
+    for index, item in enumerate(rollup):
         if "context" in item:  # a commit status: `state` is all it has
             state = item.get("state", "")
             done = state in ("SUCCESS", "FAILURE", "ERROR")
-            checks.append(
-                Check(item["context"], "COMPLETED" if done else "PENDING", state if done else "")
+            check = Check(
+                item["context"], "COMPLETED" if done else "PENDING", state if done else ""
             )
         else:
-            checks.append(
-                Check(item.get("name", "?"), item.get("status", ""), item.get("conclusion", ""))
-            )
-    return checks
+            check = Check(item.get("name", "?"), item.get("status", ""), item.get("conclusion", ""))
+        started = _real_time(item.get("startedAt")) or _real_time(item.get("completedAt"))
+        pending_untimed = check.outcome == "running" and not started
+        key = (int(pending_untimed), started, index)
+        group = (item.get("workflowName", ""), check.name)
+        if group not in latest or key >= latest[group][0]:
+            latest[group] = (key, check)
+    return [check for _, check in latest.values()]
 
 
 def lines_by_file(diff: str) -> "dict[str, list[str]]":
