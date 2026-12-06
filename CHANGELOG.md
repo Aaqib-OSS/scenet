@@ -18,6 +18,9 @@ below 1.0 means.
 ### Changed
 
 - `scenet build` reports a fault in the document itself that has a line as `file:line:column: rule: message`, the way `check` does, and a server started on HTTP with `--root` or `--output` is refused under its own rule, `server-options` (#441).
+- A scene whose scene-level `place` meets masses written in a panel now reports
+  `conflicting-setting` at that panel's own `masses`, once for each panel that writes them (it was
+  one finding at the scene's `place`), and says to write the inherited key as `null` (#370).
 - The maintainer notes on the agent fleet record that the guard hook is active in worktree
   sessions (checked 2026-12-05).
 - The agents' guard hook launcher is run under Git Bash on Windows by the test suite, and
