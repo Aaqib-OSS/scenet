@@ -246,14 +246,18 @@ a file name and is refused the same way.
 | Code | Meaning |
 |---|---|
 | 0 | Compiled |
-| 1 | The document could not be compiled — reported as a plain message, not a traceback — or a file could not be read or written |
+| 1 | The document could not be compiled — reported as a message, not a traceback — or a file could not be read or written |
 | 2 | Usage error, or the source file does not exist or has an extension no frontend reads, or `--root` does not hold it |
 | 70 | An internal error |
 | 130 | Stopped by Ctrl-C; a `--watch` ends with 0 instead, since that is how it is meant to end |
 
 Every error the compiler raises inherits `ScenetError`, and all of them mean "your panel
-cannot be compiled" rather than "scenet broke". They print as one line. Anything else is
-an internal error, reported as [above](#exit-status).
+cannot be compiled" rather than "scenet broke". A failure the document gives a line for, such
+as a syntax error, prints as `scenet: file:line:column: rule: message`, the line
+[`check`](#check) prints for it, with the file as it was typed; one that has no line prints
+`scenet: message`. A YAML error's message is itself several lines, and stays so. A fault in a
+file the document names is still reported the second way. Anything else is an internal error,
+reported as [above](#exit-status).
 
 ### Examples
 
@@ -485,6 +489,7 @@ note as information rather than a red squiggle.
 | [`scenet/core-document`](diagnostics.md#core-document) | error | A Panel or Page Core that does not read back; the rule of `CoreSyntaxError`, never a finding of `check` |
 | [`scenet/render-input`](diagnostics.md#render-input) | error | A renderer not handed what the drawing needs; the rule of `RenderError`, never a finding of `check` |
 | [`scenet/host-limits`](diagnostics.md#host-limits) | error | Limits a host asked for that are none; the rule of `LimitsError`, never a finding of `check` |
+| [`scenet/server-options`](diagnostics.md#server-options) | error | A server started with options its transport cannot honour; the rule of the `ScenetError` `serve` raises, never a finding of `check` |
 | [`scenet/internal`](diagnostics.md#internal) | error | A failure with no more specific rule — worth reporting |
 
 ### Source positions
