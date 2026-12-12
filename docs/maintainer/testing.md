@@ -543,9 +543,9 @@ gallery are what guard them.
 | `emit/svg` | `emit/faces.py`, `emit/marks.py`, `emit/svg.py` | 1,370 | 16 | 98.8% | 98% | [`43410981157`](https://github.com/creatoan/scenet/actions/runs/43410981157) |
 | `emit/drawing` | `emit/debug_svg.py`, `emit/geometry.py`, `emit/page.py`, `emit/strip.py` | 1,093 | 12 | 98.9% | 98% | [`43410981157`](https://github.com/creatoan/scenet/actions/runs/43410981157) |
 | `emit/other` | `emit/__init__.py`, `emit/boxes.py`, `emit/cmyk.py`, `emit/conditioning.py`, `emit/depth.py`, `emit/export.py`, `emit/mask.py`, `emit/pose.py`, `emit/preview.py`, `emit/semantics.py`, `emit/turbulence.py` | 1,006 | 43 | 95.7% | 95% | [`43410981157`](https://github.com/creatoan/scenet/actions/runs/43410981157) |
-| `frontends/script` | `frontends/script_front.py` | 2,551 | 62 | 97.6% | 97% | [`45531607316`](https://github.com/creatoan/scenet/actions/runs/45531607316) |
-| `frontends/common` | `frontends/__init__.py`, `frontends/common.py`, `frontends/registry.py` | 760 | 7 | 99.1% | 99% | [`45503879757`](https://github.com/creatoan/scenet/actions/runs/45503879757) |
-| `frontends/yaml` | `frontends/positions.py`, `frontends/yaml_front.py` | 539 | 5 | 99.1% | 99% | [`45503879757`](https://github.com/creatoan/scenet/actions/runs/45503879757) |
+| `frontends/script` | `frontends/script_front.py` | 2,596 | 76 | 97.1% | 97% | [`48151568615`](https://github.com/creatoan/scenet/actions/runs/48151568615) |
+| `frontends/common` | `frontends/__init__.py`, `frontends/common.py`, `frontends/registry.py` | 822 | 7 | 99.1% | 99% | [`48151568615`](https://github.com/creatoan/scenet/actions/runs/48151568615) |
+| `frontends/yaml` | `frontends/positions.py`, `frontends/yaml_front.py` | 639 | 5 | 99.2% | 99% | [`48151568615`](https://github.com/creatoan/scenet/actions/runs/48151568615) |
 | `core` | `core.py` | 911 | 31 | 96.6% | 96% | [`47449621112`](https://github.com/creatoan/scenet/actions/runs/47449621112) |
 | `ir` | `ir.py` | 812 | 16 | 98.0% | 98% | [`45425131503`](https://github.com/creatoan/scenet/actions/runs/45425131503) |
 | `identifiers` | `identifiers.py` | 46 | 0 | 100.0% | 100% | [`44802722199`](https://github.com/creatoan/scenet/actions/runs/44802722199) |
@@ -557,7 +557,7 @@ gallery are what guard them.
 | `schema` | `schema.py` | 2,002 | 193 | 90.4% | 90% | [`46090729513`](https://github.com/creatoan/scenet/actions/runs/46090729513) |
 | `safe_yaml` | `safe_yaml.py` | 628 | 69 | 89.0% | 89% | [`46086795695`](https://github.com/creatoan/scenet/actions/runs/46086795695) |
 | `images` | `images.py` | 307 | 49 | 84.0% | 84% | [`46086795695`](https://github.com/creatoan/scenet/actions/runs/46086795695) |
-| `paths` | `lettering.py`, `paths.py` | 792 | 2 | 99.7% | 99% | [`46090729513`](https://github.com/creatoan/scenet/actions/runs/46090729513) |
+| `paths` | `lettering.py`, `paths.py` | 862 | 5 | 99.4% | 99% | [`48151568615`](https://github.com/creatoan/scenet/actions/runs/48151568615) |
 | `assets/contract` | `assets/artwork.py`, `assets/contract.py` | 326 | 37 | 88.7% | 88% | [`46086795695`](https://github.com/creatoan/scenet/actions/runs/46086795695) |
 
 A leg's score is the share of its mutants the tests kill, a timeout counted as a kill; its
@@ -1293,7 +1293,7 @@ survivors, 97.6% killed; five of them are the batch's own, in its table.
 | Mutants | Change | Why it cannot change an output |
 |---|---|---|
 | `_merge_misspellings` 53, 56 | `n=1` left out, or 2 | Only the first match is read, and `get_close_matches` puts the best first. |
-| `_validate_panels` 92, 99 | `if defaults` always true | Merging no defaults into a panel gives the panel. |
+| `_validate_panels` 93, 100 | `if defaults` always true | Merging no defaults into a panel gives the panel. |
 | `locate` 5 | the key before the first step `""`, not `None` | A path's first step is a field, never the key step, which only follows one. |
 | `syntax_error_region` 24 | `getattr(mark, "buffer")` without its default | Every PyYAML mark has a `buffer`, `None` when it holds no text. |
 | `syntax_error_region` 30 | `rstrip("\0")` to `rstrip("XX\0XX")` | An `X` goes too only off a buffer whose last line has no newline, and the mark of an error at its end is then on that line, so the count of lines is never read. |
@@ -1319,7 +1319,7 @@ survivors, 97.6% killed; five of them are the batch's own, in its table.
 | `_inherited_casts` 22, 28 | a panel before any PAGE heading looked up by page | Without pages, every panel is named by its label, which the lookup falls back to; with pages, a panel before the first is refused. |
 | `_read_script` 1 | `offset` defaults to 1 | Its one caller passes it. |
 | `_camera_word` 44 | French words of more than four letters, not three | No French shot or angle is four letters long. |
-| `parse_script_document` 200 | a panel's directives copied shallow, not deep | Nothing changes them once they are copied: validation has read them already, and every reader of the copy only reads it. |
+| `parse_script_document` 202 | a panel's directives copied shallow, not deep | Nothing changes them once they are copied: validation has read them already, and every reader of the copy only reads it. |
 | `_off_panel` 67, 69, 84, 86 | who leaves read otherwise, or a missing script defaulted | A voice nobody casts is in no relation but `looking_at`, which stays either way; a panel somebody leaves from off panel has a script. |
 | `_over_target` 15, 16 | the composition error's path written otherwise | Only the name in the path is read. |
 | `_composed` 17, 20, 21, 22, 25 | the composition error's path read otherwise | Every composition error is at `("panels", name, "over")`, and only the name in it is read. |
@@ -1384,13 +1384,53 @@ Accepted, by what makes them equivalent, numbered from the run that numbers thei
 | `_reader` 7 | `or` to `and` between the two unions | On Python 3.14, where the legs run, `typing.Union` and `types.UnionType` are one object. |
 | `Lowered.where` 7 | paths of one step not looked up | Every written path is at least two steps: a collection and a name. |
 | `_drawn` 46, 47, 48 | the middle word of a staging sentence drawn too | It is a predicate, and the words of a staging sentence are reserved: no member is named one. |
-| `_drawn` 55, `parse_script_document` 204 | `@over:` resolved without the panel's own name | The name only refuses a panel over itself, which `_composed` has refused first. |
+| `_drawn` 55, `parse_script_document` 206 | `@over:` resolved without the panel's own name | The name only refuses a panel over itself, which `_composed` has refused first. |
 | `_diagnose_source` 58 | a finding in another file translated as the document's | No path inside a puppet file or a contract starts with a collection the document lowers. |
 | `_Reader.mark` 5, 19 | counting again from the start at the last mark, or from it to the break | Both give the same line and the same line start. |
 | `_Reader._bad_string` 10, 27, 32, 33 | an escape read one character longer, or `\u` skipped two characters | An escape's message reads two characters; the four digits of `\u` are no fault. |
 | `_Reader._bad_string` 54 | the unclosed string's mark at `None` | `mark(None)` is the mark where reading is. |
 | `_dump_scalar` 5 | `allow_nan=None` | `None` is false, as `False` is. |
 | `_text` 9 | `ensure_ascii=None` | `None` is false, as `False` is. |
+
+### mutmut 3.10
+
+mutmut 3.10.0 makes more mutants of code that has not changed: a condition forced true with
+`or True`, a keyword argument set to `None` or left out. And the code of
+[#554](https://github.com/creatoan/scenet/issues/554), [#555](https://github.com/creatoan/scenet/issues/555)
+and [#575](https://github.com/creatoan/scenet/issues/575) had not been through its legs yet.
+Five legs fell below their threshold in the scheduled run
+[`47869114320`](https://github.com/creatoan/scenet/actions/runs/47869114320)
+([#579](https://github.com/creatoan/scenet/issues/579)). No threshold was lowered.
+
+Most new survivors were missing assertions: an error that lost its file, its rule, its panel
+or its message, a read that went past its bound, a line one past the end. They are killed by
+tests in `tests/test_list_form.py`, `tests/test_locating.py`,
+`tests/test_findings_name_their_panel.py`, `tests/test_document_ir.py`,
+`tests/test_yaml_front.py`, `tests/test_compose.py`, `tests/test_no_cast.py` and
+`tests/test_paths_contract.py`. Two equivalent mutants of `expand_place` went with the
+argument they changed: it no longer passes `rule="invalid-field"`, which is the error's
+default rule anyway. The rest are accepted below, numbered from run [`48151568615`](https://github.com/creatoan/scenet/actions/runs/48151568615), which measured
+`frontends/script`, `frontends/common`, `frontends/yaml` and `paths` again. It also renumbered
+three rows above, which give the new numbers: `_validate_panels` 92 and 99 are 93 and 100, and
+`parse_script_document` 200 and 204 are 202 and 206.
+
+`safe_json` is not settled. Its survivors are the nine accepted above, and two mutants are
+counted as suspicious: `_Reader.mapping` 55 and `_Reader.sequence` 33 each send the reader
+back after a comma, so an object or a list of two members is read forever. Without a memory
+cap they are timeouts, which count as kills, as they did under mutmut 3.9. Under the leg's
+3 GiB cap the growing list ends in a `MemoryError` inside mutmut's audit hook, and mutmut
+records that exit as suspicious. No test can fail them first: every test that reads such a
+document loops, and mutmut runs a mutant's tests in no fixed order. The same run measured
+464 of 475, 97.7%, against a threshold of 98%.
+
+| Mutants | Change | Why it cannot change an output |
+|---|---|---|
+| `_check_prose` 9, 13; `_line_for` 13, 17, 31, 35, 49, 53; `_caption_kind` 26, 30; `_camera_word` 30, 34, 48, 52 | `rule="invalid-field"` set to `None` or left out | `invalid-field` is a script error's rule when none is given. |
+| `_check_direction` 12 | `rule="invalid-field"` set to `None` | `_front_matter_fault` builds the error with `rule=None`, and `invalid-field` is a script error's rule when none is given. Leaving the argument out is no survivor: `_front_matter_fault` requires it. |
+| `NamedFileError.__init__` 10, 13 | `rule=self.RULE` set to `None` or left out | A rule not given is the class's `RULE`. |
+| `_read_up_to` 8 | the first read one byte longer | Only a file that holds more than its size reads past it, and that one is read on to the bound either way. |
+| `_read_up_to` 9 | `len(first) <= size` to `<` | A file exactly its size then asks for one more chunk, gets none and stops with the same bytes. |
+| `_read_up_to` 12 | `held < most` to `<=` | At the bound the next read asks for nothing, gets nothing and stops. |
 
 ### Exploring with fresh seeds
 
