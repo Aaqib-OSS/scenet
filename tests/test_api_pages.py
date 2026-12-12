@@ -94,11 +94,16 @@ class TestEveryPublicName:
         card = pages.card(name)
         for row in ("Import", "Defined in", "Install", "Since", "Stability"):
             assert f"| {row} |" in card, (name, row)
-        assert f"`from scenet import {name}`" in card
+        if name == "compile":
+            # Python's own `compile` is not hidden: the card says to call it qualified.
+            assert "`import scenet`, then `scenet.compile(...)`" in card
+            assert "from scenet import compile" not in card
+        else:
+            assert f"`from scenet import {name}`" in card
         assert f"| Since | {pages.since()[name]} |" in card
 
     def test_its_card_links_its_source(self):
-        card = pages.card("compile_source")
+        card = pages.card("compile_panel")
         assert "{py:mod}`scenet.pipeline`" in card
         assert f"({pages.SOURCE}scenet/pipeline.py)" in card
 
@@ -142,7 +147,7 @@ class TestGroups:
 
     def test_enumerations_share_a_page_and_functions_do_not(self):
         by_name = {name: spec for spec in pages.pages() for name in spec.names}
-        assert len(by_name["compile_source"].names) == 1
+        assert len(by_name["compile_panel"].names) == 1
         assert len(by_name["PanelCore"].names) == 1
         assert "ShotType" in by_name["Facing"].names
         assert by_name["ScenetError"] is by_name["RenderError"]
@@ -172,7 +177,7 @@ class TestModulePages:
 
     def test_a_public_name_is_left_off(self, conf: dict[str, Any]):
         skip = conf["_api_members_only"]
-        assert skip(None, "module", "compile_source", scenet.compile_source, False, {}) is True
+        assert skip(None, "module", "compile_panel", scenet.compile_panel, False, {}) is True
 
     def test_so_is_a_core_type(self, conf: dict[str, Any]):
         from scenet.core import CoreActor  # noqa: PLC0415 -- not public, only documented

@@ -5885,7 +5885,7 @@ them as filename suffixes: `umbrella.script` compiles to `umbrella.1.svg`,
 
 `parse_script` gives you IR;
 `load_script` reads a file; and
-`compile_document` dispatches on the `.script`
+`scenet.compile` dispatches on the `.script`
 extension so you do not have to care.
 
 ## The front matter is not optional in practice
@@ -6269,9 +6269,9 @@ No document gives it on purpose. A call gives it, not a document: it is the rule
 | Keys | [`kind`](https://creatoan.github.io/scenet/reference/language/document.html#kind) |
 | Since | 0.14 |
 
-**Why it happens.** `kind:` at the top of a document says which kind it is: `panel`, or `scene` for one with `panels:`. A document is read by its shape whether it says or not, so `kind` only confirms it -- and one that says it is a scene with no `panels:`, a panel with them, or a comic script that says it is a panel, says two things, of which one is wrong.
+**Why it happens.** `kind:` at the top of a document says which kind it is: `panel`, or `scene` for one with `panels:`. A document is read by its shape whether it says or not, so `kind` only confirms it -- and one that says it is a scene with no `panels:`, a panel with them, or a comic script that says it is a panel, says two things, of which one is wrong. From Python, `compile_panel` compiles a document of one panel and refuses any other kind -- a scene, even of one panel, or a comic script -- under this rule too, before compiling anything.
 
-**How to fix it.** Write the kind the document is, or leave `kind` out: the message says which. A comic script is always a scene.
+**How to fix it.** Write the kind the document is, or leave `kind` out: the message says which. A comic script is always a scene. From Python, compile a scene or a script with `scenet.compile`, which returns every panel.
 
 Checked as `document-kind.scene.yaml`:
 
@@ -6467,7 +6467,7 @@ setting: {image: art/figures.png}
 | Keys | None: it is about the whole document, not about one key |
 | Since | 0.14 |
 
-**Why it happens.** A document, a puppet or a font handed to a function by its path -- `compile_file`, `load_puppet`, `scenet build` -- is not there, or the system refuses to read it. The error is a `FileReadError`, an `OSError` too, and says what the system said. A file a document names beside it is that document's fault, and has a rule of its own: `font-file`, `image-file`, `puppet-file`.
+**Why it happens.** A document, a puppet or a font handed to a function by its path -- `scenet.compile`, `load_puppet`, `scenet build` -- is not there, or the system refuses to read it. The error is a `FileReadError`, an `OSError` too, and says what the system said. A file a document names beside it is that document's fault, and has a rule of its own: `font-file`, `image-file`, `puppet-file`.
 
 **How to fix it.** Check the path, and that the file can be read.
 

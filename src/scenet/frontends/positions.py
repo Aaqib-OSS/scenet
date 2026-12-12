@@ -31,11 +31,27 @@ KEY = "[key]"
 
 @dataclass(frozen=True, slots=True, order=True)
 class Position:
-    """A one-based line and column, as SARIF and every editor count them.
+    r"""A one-based line and column, as SARIF and every editor count them.
 
     Attributes:
         line: One-based line number.
         column: One-based column number.
+
+    Example:
+        >>> import scenet
+        >>> from scenet import Limits, Position, SourceError
+        >>> try:
+        ...     scenet.compile(
+        ...         "panel: {size: [800, 600]}\ncast: {a: {reference: alice}, b: {reference: bob}}",
+        ...         limits=Limits(actors_per_panel=1),
+        ...     )
+        ... except SourceError as exc:
+        ...     start = exc.findings[0].region.start
+        >>> isinstance(start, Position), start.line
+        (True, 2)
+
+    See Also:
+        :class:`Region <scenet.frontends.positions.Region>`, a span from one to another.
     """
 
     line: int
@@ -44,12 +60,28 @@ class Position:
 
 @dataclass(frozen=True, slots=True, order=True)
 class Region:
-    """A span of source, from `start` up to `end`.
+    r"""A span of source, from `start` up to `end`.
 
     Attributes:
         start: Where the value begins.
         end: Where it ends. SARIF treats the end column as exclusive, which is also how
             PyYAML's end marks behave, so the two agree without adjustment.
+
+    Example:
+        >>> import scenet
+        >>> from scenet import Limits, Region, SourceError
+        >>> try:
+        ...     scenet.compile(
+        ...         "panel: {size: [800, 600]}\ncast: {a: {reference: alice}, b: {reference: bob}}",
+        ...         limits=Limits(actors_per_panel=1),
+        ...     )
+        ... except SourceError as exc:
+        ...     region = exc.findings[0].region
+        >>> isinstance(region, Region), region.start.line
+        (True, 2)
+
+    See Also:
+        :class:`Diagnostic <scenet.diagnostics.Diagnostic>`, the finding it places.
     """
 
     start: Position

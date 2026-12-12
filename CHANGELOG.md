@@ -10,6 +10,49 @@ below 1.0 means.
 
 ## [Unreleased]
 
+**Upgrading from 0.15.0: the Python API has one way in** (#437). Eight compile functions with
+three return types are replaced by two. Where you compiled a whole document -- a scene, a comic
+script, a file of any kind -- call `scenet.compile(...)`, which returns a `Book` (its `.panels`
+are what `compile_scene` and `compile_document` returned). Where you compiled one panel, call
+`scenet.compile_panel(...)`, which returns its `CompileResult` as before. Both take a `str` as
+the document's text and a `pathlib.Path` as its file, and guess the syntax from the file's
+name; for text from a file, pass `path=` where you passed `source=`, and for a comic script
+written as text, pass `syntax="script"`. Call `compile` qualified, `scenet.compile`, as you
+would `re.compile`. A result's `camera`, `placements` and `posed` are now under `result.trace`,
+which is unstable; and the public dataclasses take keywords only, so write
+`CompileNote(rule=..., message=...)`. Nothing about documents, Core or the command line
+changes.
+
+### Added
+
+- **`scenet.compile` and `scenet.compile_panel`** (#437): `scenet.compile(source, *, syntax=,
+  path=, base=, root=, library=, metrics=, limits=, dependencies=)` compiles any document,
+  written in any syntax, from text or from a file, and returns a `Book`; `compile_panel` takes the
+  same arguments for a document of one panel, returns its `CompileResult`, and refuses a scene or
+  a script with a `document-kind` error that says to call `compile`. `path=` takes a `str` or
+  any path-like, and so does the source when it is a file: only a `str` source is text. The syntax is guessed from the
+  file's suffix in any case (`.yaml`, `.yml`, `.json`, `.script`); text with no path is YAML;
+  any other suffix is a `SourceError`. A file name passed as a `str` is refused with a note saying
+  to pass a `Path`. `limits=` holds one call to a `Limits` tighter than the language's, and a
+  value past it is a `limit` error at its place (in a comic script, at its start, as
+  `scenet check` places it); `dependencies=` is filled for text and files alike.
+- **`Diagnostic`, `Region`, `Position` and `Limits` are public** (#437): `Book.notes` and
+  `ScenetError.findings` hold `Diagnostic`s, each placed by a `Region` from one `Position` (a
+  line and a column) to another, and `Limits` is what `limits=` takes. Import them from
+  `scenet`.
+
+### Changed (breaking)
+
+- **`CompileResult.camera`, `.placements` and `.posed` are under `CompileResult.trace`** (#437):
+  `result.trace.camera`, `result.trace.placements`, `result.trace.posed`. What they hold is the
+  solver's own working, documented unstable: any release may change it. Read the Core instead
+  where you can.
+- **`CompileNote.rule` is a `str`** (#437), one of the names the diagnostics reference lists
+  under compile notes; it was a closed `Literal`, which a new note would have broken.
+- **The public dataclasses take keywords only** (#437): `Book`, `CompileNote`, `CompileResult`,
+  `Conditioning`, `Diagnostic` and `Limits`. `CompileNote("camera-retreated", "...")` is a
+  `TypeError`; write `CompileNote(rule="camera-retreated", message="...")`.
+
 ### Changed
 
 - **Gallery examples have stable ids.** `#example=` links in the playground, and the drafts it
@@ -34,6 +77,21 @@ below 1.0 means.
   each line again for every word tried on it. The lines and widths they give are the same, to
   the bit. A benchmark test counts the work `scenet build` and `check --deep` do on a 400-word
   balloon, a 4,000-word one and a nine-panel script (#371).
+
+### Removed
+
+- **The eight compile functions `scenet.compile` and `scenet.compile_panel` replace** (#437):
+  - `compile_source(text, source=...)`: use `scenet.compile_panel(text, path=...)`.
+  - `compile_file(path)`: use `scenet.compile_panel(path)`.
+  - `compile_scene(text, source=...)`: use `scenet.compile(text, path=...).panels`.
+  - `compile_scene_file(path)`: use `scenet.compile(path).panels`.
+  - `compile_document(path)`: use `scenet.compile(path).panels`.
+  - `compile_book(text, source=...)`: use `scenet.compile(text, path=...)`.
+  - `compile_book_file(path, dependencies=...)`: use `scenet.compile(path, dependencies=...)`.
+  - `compile_script(text, source=...)`: use `scenet.compile(text, syntax="script", path=...)`, or
+    `scenet.compile(Path("story.script"))` for a file.
+
+  `compile_ir`, for a panel built in Python, stays.
 
 ## [0.15.0] - 2026-12-07
 
