@@ -1682,6 +1682,13 @@ def _diagnose_scene(
     findings, not one and two more runs.
     """
     panels = data["panels"]
+
+    # `build` validates the page layout before it reads a single panel, so a layout that
+    # is malformed is a fault whatever is wrong with `panels:`. Every early return below
+    # carries it, or a document that `check` calls fixed would still stop `build`.
+    def layout_shape() -> list[Diagnostic]:
+        return _diagnose_layout(data, text, source, panels=None)[0]
+
     if not isinstance(panels, dict):
         return [
             Diagnostic(
@@ -1690,7 +1697,8 @@ def _diagnose_scene(
                 path=("panels",),
                 source=source,
                 region=locate(text, ("panels",)) or DOCUMENT_START,
-            )
+            ),
+            *layout_shape(),
         ]
 
     if len(panels) > LIMITS.panels_per_document:
@@ -1703,7 +1711,8 @@ def _diagnose_scene(
                 path=("panels",),
                 source=source,
                 region=locate(text, ("panels",)) or DOCUMENT_START,
-            )
+            ),
+            *layout_shape(),
         ]
     found: list[Diagnostic] = []
     for name, document in panels.items():
@@ -1717,8 +1726,10 @@ def _diagnose_scene(
                     region=locate(text, ("panels", name)) or DOCUMENT_START,
                 )
             )
-    if found:
-        return found
+    # A panel that is not a mapping cannot be composed, but the others are still each
+    # checked for what `build` refuses before composing: a name, a direction, a document key.
+    unreadable = bool(found)
+    readable = {name: document for name, document in panels.items() if isinstance(document, dict)}
 
     # A panel's name is an identifier: it is part of the name of every file the panel is
     # written to, and what a page or an `over:` names it by. Each panel is checked all the
@@ -1727,7 +1738,7 @@ def _diagnose_scene(
 
     # A panel's own direction is one finding where it is written, and the panel is then
     # checked as the document's, so a fault elsewhere in it is still found.
-    own = [name for name, document in panels.items() if DIRECTION_KEY in document]
+    own = [name for name, document in readable.items() if DIRECTION_KEY in document]
     found.extend(
         Diagnostic(
             rule="panel-direction",
@@ -1748,10 +1759,14 @@ def _diagnose_scene(
             source=source,
             region=locate(text, ("panels", name, key)) or DOCUMENT_START,
         )
-        for name, document in panels.items()
+        for name, document in readable.items()
         for key in DOCUMENT_KEYS
         if key in document
     )
+    # A description or a script beside `panels:` is refused before composing, too.
+    found.extend(_not_defaults(data, text, source))
+    if unreadable:
+        return [*found, *layout_shape()]
     taken = (DIRECTION_KEY, *DOCUMENT_KEYS)
     panels = {
         name: {key: value for key, value in document.items() if key not in taken}
@@ -1763,13 +1778,15 @@ def _diagnose_scene(
     except CompositionError as exc:
         path = exc.loc or ("panels",)
         return [
+            *found,
             Diagnostic(
                 rule="composition",
                 message=exc.detail,
                 path=path,
                 source=source,
                 region=locate(text, path) or DOCUMENT_START,
-            )
+            ),
+            *layout_shape(),
         ]
 
     layout_found, layout = _diagnose_layout(data, text, source, panels=list(composed))
@@ -1779,7 +1796,6 @@ def _diagnose_scene(
     # at a size it will never be drawn at.
     paged = layout is not None and bool(layout.pages)
 
-    found.extend(_not_defaults(data, text, source))
     # `page:` and `pages:` lay the panels out; they are not defaults every panel inherits.
     defaults = {
         key: value
@@ -1871,7 +1887,7 @@ def _diagnose_layout(
     text: str,
     source: Path | None,
     *,
-    panels: Sequence[str],
+    panels: Sequence[str] | None,
 ) -> tuple[list[Diagnostic], PageLayout | None]:
     """Check `page:` and `pages:`, the same way the frontend reads them.
 
@@ -1879,7 +1895,8 @@ def _diagnose_layout(
         data: The whole scene document.
         text: Its source, for locating findings.
         source: Path it came from.
-        panels: The names `panels:` defines, which every placement must be one of.
+        panels: The names `panels:` defines, which every placement must be one of; `None`
+            when `panels:` is not readable, which checks the layout's own shape alone.
 
     Returns:
         The findings, and the validated layout -- `None` when there is none to speak of,
@@ -1893,6 +1910,8 @@ def _diagnose_layout(
         layout = PageLayout.model_validate(raw)
     except ValidationError as exc:
         return _from_validation_error(exc, text, source), None
+    if panels is None:
+        return [], layout
     try:
         check_placements(layout, panels)
         # Insets that overlap are only found once the frames are worked out, which is
@@ -2053,12 +2072,16 @@ def _diagnose_lowered(
     found = _diagnose_head(head, text, source, shape=Kind.PANEL)
 
     # Without `panels:` there is nothing for a page to lay out. Said as a page-layout
-    # finding, as the frontend says it, rather than as an unknown key on a single panel.
+    # finding, as the frontend says it, rather than as an unknown key on a single panel;
+    # and the panel is checked without it, so a fault `build` finds once the pages are
+    # gone is found in the same run.
     misplaced = [key for key in LAYOUT_KEYS if key in data]
     if misplaced:
         path: tuple[str | int, ...] = (misplaced[0],)
+        panel = {key: value for key, value in data.items() if key not in LAYOUT_KEYS}
         return [
             *found,
+            *_diagnose_panel(panel, text, source, prefix=(), library=library, deep=deep, base=base),
             Diagnostic(
                 rule="page-layout",
                 message=(
