@@ -58,7 +58,7 @@ pages: [{tiers: [{panels: [one]}]}]
 panels: {one: {script: [{say: {by: a, text: "Off to the printer."}}]}}
 """)
 cores = {name: result.core for name, result in book.panels.items()}
-pdf = render_pdf(book.pages, cores, fonts=book.fonts, images=book.images)
+pdf = render_pdf(book.pages, cores, resources=book.resources)
 assert pdf.startswith(b"%PDF-1.6")
 ```
 
@@ -133,7 +133,9 @@ A face goes in only if its licence allows it, as the font itself says in its `OS
 be subset is embedded whole. A face with a restricted licence, or one whose bitmaps alone may go
 in, keeps its lettering in outlines, and a note names it. So does a CFF2 face, which a PDF 1.6 file
 cannot carry. Source Sans Pro, Bangers and the gallery's Comic Neue are under the SIL Open Font
-License, which lets a document embed them, whole or as a subset.
+License, which lets a document embed them, whole or as a subset. What you build is yours, and so
+is the right to embed the bundled fonts in a comic you sell: see
+[Who owns what you build](../explanation/licensing.md).
 
 A PDF made in the playground uses its own build of fontTools, which may subset a face to
 slightly different bytes than the command line does: the same letters, in the same places.

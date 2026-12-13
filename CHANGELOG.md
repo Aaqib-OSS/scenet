@@ -20,13 +20,18 @@ name; for text from a file, pass `path=` where you passed `source=`, and for a c
 written as text, pass `syntax="script"`. Call `compile` qualified, `scenet.compile`, as you
 would `re.compile`. A result's `camera`, `placements` and `posed` are now under `result.trace`,
 which is unstable; and the public dataclasses take keywords only, so write
-`CompileNote(rule=..., message=...)`. Nothing about documents, Core or the command line
-changes.
+`CompileNote(rule=..., message=...)`. Fonts and pictures travel as one mapping: a result's
+`fonts` and `images` are now its `resources`, the bytes of every file its Core names, by digest;
+every renderer takes them back as `resources=` in place of `fonts=`, `embed=` and `images=`, and
+`embed=result.images` becomes `embed_images=True`. A font given in Python is a `Font`, read with
+`Font.from_bytes(data)` and passed as `font=` to the compile, where `metrics=FontMetrics(path)`
+was passed to the compile and to the renderer; the renderer now finds it in `resources`. Nothing
+about documents, Core or the command line changes, and the same calls draw the same bytes.
 
 ### Added
 
 - **`scenet.compile` and `scenet.compile_panel`** (#437): `scenet.compile(source, *, syntax=,
-  path=, base=, root=, library=, metrics=, limits=, dependencies=)` compiles any document,
+  path=, base=, root=, library=, font=, limits=, dependencies=)` compiles any document,
   written in any syntax, from text or from a file, and returns a `Book`; `compile_panel` takes the
   same arguments for a document of one panel, returns its `CompileResult`, and refuses a scene or
   a script with a `document-kind` error that says to call `compile`. `path=` takes a `str` or
@@ -49,8 +54,24 @@ changes.
   where you can.
 - **`CompileNote.rule` is a `str`** (#437), one of the names the diagnostics reference lists
   under compile notes; it was a closed `Literal`, which a new note would have broken.
+- **One opaque `Font`, and one `resources` mapping every renderer takes** (#437). A font given
+  in Python is a `Font`: `Font.from_bytes(data)` reads a TrueType or OpenType file, says its
+  `family`, `style` and `sha256`, and refuses bytes that are no font with a `MalformedAssetError`
+  of rule `font-file`. Pass it as `font=` to `scenet.compile`, `compile_panel` or `compile_ir`
+  where you passed `metrics=FontMetrics(path)`: `FontMetrics` is no longer public, and measuring
+  a string (`FontMetrics.measure`, which the Python tutorial showed) is no longer public
+  anywhere, with nothing in its place. `CompileResult.fonts` and `.images`, and `Book.fonts` and
+  `.images`, are replaced by `CompileResult.resources` and `Book.resources`: each file's bytes,
+  by the digest its Core names it by -- the fonts it was lettered in (other than the shipped
+  faces), the one given as `font=` included, and the pictures it was drawn over. `render`,
+  `render_page`, `render_pages`, `render_strip` and `render_pdf` take that mapping as
+  `resources=`, in place of `fonts=`, `metrics=`, and `embed=` or `images=`. To write a picture
+  into an SVG, where you passed `embed=book.images`, pass `embed_images=True`; print always
+  carries its pictures. A font or a picture missing from `resources=`, or another file's bytes
+  under its digest, is a `RenderError` (`render-input`) that names `resources=`, and the order
+  of the mapping changes nothing.
 - **The public dataclasses take keywords only** (#437): `Book`, `CompileNote`, `CompileResult`,
-  `Conditioning`, `Diagnostic` and `Limits`. `CompileNote("camera-retreated", "...")` is a
+  `Conditioning`, `Diagnostic`, `Font` and `Limits`. `CompileNote("camera-retreated", "...")` is a
   `TypeError`; write `CompileNote(rule="camera-retreated", message="...")`.
 
 ### Changed
