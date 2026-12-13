@@ -131,6 +131,8 @@ about documents, Core or the command line changes, and the same calls draw the s
   now compile those panels too, so one call gives every finding the command line gives. A server
   built with tighter limits still compiles nothing for a document it refuses.
 
+- **A scene's error names its panel when it is in a collection written as a list**, such as `cast: [...]` or `panels: [...]`: it was reported without one.
+
 ## [0.15.0] - 2026-12-07
 
 A small release of clearer errors. Nothing here breaks a document that built before.
