@@ -387,6 +387,9 @@ def _bare(annotation: object) -> object:
 
 def _type_name(annotation: object) -> str:
     annotation = _bare(annotation)
+    if typing.get_origin(annotation) is typing.Literal:
+        # A value is written as it is: `scenet.panel` is not a module to shorten.
+        return f"Literal[{', '.join(map(repr, typing.get_args(annotation)))}]"
     text = str(annotation) if not isinstance(annotation, type) else annotation.__name__
     text = re.sub(r"\b(?:[a-z_]+\.)+([A-Za-z_]\w*)", r"\1", text)
     return text.replace("typing.", "").replace("NoneType", "None")
@@ -412,7 +415,9 @@ def panel_core_page() -> str:
         raise SystemExit(f"{PANEL_CORE.relative_to(ROOT)} has no {TABLE_BEGIN!r}")
     tables = (
         "### A Panel Core\n\n" + field_table(scenet.core.PanelCore) + "\n"
-        "### A Page Core\n\n" + field_table(scenet.core.PageCore)
+        "### A Page Core\n\n" + field_table(scenet.core.PageCore) + "\n"
+        "### A Book Core\n\n" + field_table(scenet.core.BookCore) + "\n"
+        "### A panel in a book\n\n" + field_table(scenet.core.BookPanel)
     )
     return f"{before}{TABLE_BEGIN}\n\n{tables}\n{TABLE_END}{after}"
 

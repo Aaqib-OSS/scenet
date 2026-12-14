@@ -13,7 +13,7 @@ import functools
 import json
 import re
 import warnings
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self
 
 from pydantic import (
@@ -37,13 +37,15 @@ from pydantic.fields import FieldInfo
 from pydantic.json_schema import SkipJsonSchema
 
 from scenet.assets.contract import PUPPET_RULE, is_puppet_file
-from scenet.errors import CoreSyntaxError, UnknownActorError
+from scenet.errors import CoreSyntaxError, RuleViolationError, UnknownActorError
 from scenet.frontends.common import summarise
 from scenet.geom import PRECISION, BBox, Circle, Point, Vector, rounded
+from scenet.identifiers import END, shown
 from scenet.images import MediaType
 from scenet.ir import (
     HOLDABLE_PATTERN,
     IDENTIFIER_PATTERN,
+    IDENTIFIERS,
     NOT_IN_XML,
     UNTAGGED,
     BalloonKind,
@@ -85,6 +87,7 @@ CORE_UNITS = "0.1mm"
 CORE_SCHEMA_BASE = "https://creatoan.github.io/scenet/schemas/core"
 PANEL_CORE_SCHEMA = f"{CORE_SCHEMA_BASE}/{CORE_FORMAT_VERSION}/panel.schema.json"
 PAGE_CORE_SCHEMA = f"{CORE_SCHEMA_BASE}/{CORE_FORMAT_VERSION}/page.schema.json"
+BOOK_CORE_SCHEMA = f"{CORE_SCHEMA_BASE}/{CORE_FORMAT_VERSION}/book.schema.json"
 
 #: The extensions a renderer built from this package implements, by name. None: an extension
 #: is a renderer's own, and Scenet's emitters do not draw any. A document that *requires* one
@@ -1196,6 +1199,10 @@ class CoreDocument(CoreModel):
         {"schema_url", "format", "format_version", "units"}
     )
 
+    #: Whether a document of this kind without a header is one of format 1, to upgrade.
+    #: Format 1 had panels and pages, and no books.
+    upgraded_from_one: ClassVar[bool] = True
+
     format_version: Annotated[
         str, StringConstraints(pattern=THIS_MAJOR), AfterValidator(_this_version)
     ] = CORE_FORMAT_VERSION
@@ -1679,6 +1686,13 @@ def _versioned(
                 f"this {what} names its format but not its version: it needs a "
                 f'"format_version", `"{CORE_FORMAT_VERSION}"` for this one'
             )
+        if not model.upgraded_from_one:
+            raise CoreSyntaxError(
+                f"this {what} has no header: a book is of format {CORE_FORMAT_MAJOR}, and names "
+                f'its "format", {json.dumps(model.model_fields["format"].default)}, and its '
+                f'"format_version", "{CORE_FORMAT_VERSION}". Format 1 had no books, so there '
+                "is none to upgrade."
+            )
         return _upgrade_from_one(payload, model, what), None
     version = payload["format_version"]
     if isinstance(version, int) and not isinstance(version, bool):
@@ -1733,10 +1747,7 @@ def _read_back[M: CoreDocument](model: type[M], text: str, what: str) -> M:
         raise CoreSyntaxError(
             "not JSON a Core can hold: it nests deeper than any document does"
         ) from exc
-    if _depth(payload) > DEEPEST:
-        raise CoreSyntaxError(
-            f"not JSON a Core can hold: it nests more than {DEEPEST} deep, which no document does"
-        )
+    _refuse_what_nests_too_deep(payload, model, what)
     if not isinstance(payload, dict):
         raise CoreSyntaxError(f"invalid {what}: a document is a JSON object, not {_a(payload)}")
     halved = _lone_surrogate(payload)
@@ -1748,6 +1759,8 @@ def _read_back[M: CoreDocument](model: type[M], text: str, what: str) -> M:
         )
     payload, newer = _versioned(payload, model, what)
     mistyped = _mistyped(payload, _types_of(model), _types_of(model).get("$defs", {}), ())
+    if mistyped is None and model is BookCore:
+        mistyped = _headers_in_a_book(payload)
     if mistyped is not None:
         where, said = mistyped
         raise CoreSyntaxError(f"invalid {what}:\n  at {_at(where)}: {said}")
@@ -1758,12 +1771,7 @@ def _read_back[M: CoreDocument](model: type[M], text: str, what: str) -> M:
         raise CoreSyntaxError(summarise(exc, what=what)) from exc
     except RecursionError as exc:
         raise CoreSyntaxError(f"invalid {what}: it nests deeper than any document does") from exc
-    for name in core.extensions_required:
-        if name not in KNOWN_EXTENSIONS:
-            raise CoreSyntaxError(
-                f"this {what} requires the extension {json.dumps(name)}, which this Scenet "
-                "does not implement, so it would not be drawn as it was meant"
-            )
+    _hold(core, what)
     if unknown and newer is not None:
         warnings.warn(
             f"this {what} was written by a newer Scenet ({newer}); this reads "
@@ -1774,12 +1782,71 @@ def _read_back[M: CoreDocument](model: type[M], text: str, what: str) -> M:
     return core
 
 
+def _hold(core: CoreDocument, what: str) -> None:
+    """Refuse a document read back that does not hold as it was meant to be drawn.
+
+    An extension it requires and this does not implement, in it or in any document it holds;
+    or, for a book, an id held twice or a frame naming a panel it does not hold.
+    """
+    for path, document in _documents(core):
+        for name in document.extensions_required:
+            if name not in KNOWN_EXTENSIONS:
+                inside = f" in {_at(path)}" if path else ""
+                raise CoreSyntaxError(
+                    f"this {what} requires the extension {json.dumps(name)}{inside}, which this "
+                    "Scenet does not implement, so it would not be drawn as it was meant"
+                )
+    unheld = _unheld(core) if isinstance(core, BookCore) else None
+    if unheld is not None:
+        where, said = unheld
+        raise CoreSyntaxError(f"invalid {what}:\n  at {_at(where)}: {said}")
+
+
 #: How deep a Core's arrays and objects nest at most, `extras` included: a document nests
 #: some ten deep, and what nests further is refused before it is read, as a whole. Checked by
 #: the reader itself, and well under pydantic-core's own guard on every platform -- about 100
 #: deep on Windows, 255 elsewhere -- so the same document reads, or is refused in the same
 #: words, everywhere.
 DEEPEST = 64
+
+
+def _refuse_what_nests_too_deep(payload: object, model: "type[CoreDocument]", what: str) -> None:
+    """Refuse a document, or a document in a book, that nests deeper than any document does."""
+    for where, part in _counted(payload, model):
+        if _depth(part) > DEEPEST:
+            deep = f"it nests more than {DEEPEST} deep, which no document does"
+            if where:
+                raise CoreSyntaxError(f"invalid {what}:\n  at {_at(where)}: {deep}")
+            raise CoreSyntaxError(f"not JSON a Core can hold: {deep}")
+
+
+def _counted(
+    payload: object, model: "type[CoreDocument]"
+) -> Iterator[tuple[tuple[str | int, ...], object]]:
+    """Each document whose depth is counted on its own, by where it is.
+
+    A document nests as deep as its own file may, wherever it is: in a book, each panel and
+    each page is counted from itself, and the book without them, so a Core that reads alone
+    reads in a book too.
+    """
+    if model is not BookCore or not isinstance(payload, dict):
+        yield (), payload
+        return
+    book = dict(payload)
+    panels = payload.get("panels")
+    if isinstance(panels, list):
+        book["panels"] = []
+        for index, entry in enumerate(panels):
+            if isinstance(entry, dict) and "core" in entry:
+                yield ("panels", index, "core"), entry["core"]
+                entry = {**entry, "core": {}}  # noqa: PLW2901 -- counted apart, above
+            book["panels"].append(entry)
+    pages = payload.get("pages")
+    if isinstance(pages, list):
+        for index, page in enumerate(pages):
+            yield ("pages", index), page
+        book["pages"] = [{} for _ in pages]
+    yield (), book
 
 
 def _depth(value: object) -> int:
@@ -2098,6 +2165,232 @@ class PageCore(CoreDocument):
         return _read_back(cls, text, "Page Core")
 
 
+#: Where one id ends, inside a panel's id: at a `/`, or at the end.
+_PART_ENDS = rf"(?=/|{END})"
+
+#: The pattern a panel's id in a book matches: an id, or ids joined by `/` -- `chapter/panel`,
+#: as the album model qualifies a panel. Each part is the language's identifier, so a part
+#: is never empty, and no `/` starts or ends one. Written in the dialect Python and
+#: ECMAScript share, as the identifier is.
+PANEL_ID_PATTERN = (
+    f"^(?:{IDENTIFIER_PATTERN.removeprefix('^').replace(END, _PART_ENDS)}"
+    f"(?:/(?!{END})|(?={END})))+{END}"
+)
+
+
+def _panel_id(value: str) -> str:
+    """Refuse a panel's id that is not ids joined by `/`, saying which part is not one."""
+    for part in value.split("/"):
+        problem = IDENTIFIERS.problem(part)
+        if problem is not None:
+            message = (
+                f"{shown(value)} is not a panel's id: a panel's id is an id, or ids joined by "
+                f"'/', and {problem}"
+            )
+            raise RuleViolationError(message, rule="invalid-identifier")
+    return value
+
+
+#: A panel's id in a book: an id, or ids joined by `/`.
+PanelId = Annotated[
+    str, AfterValidator(_panel_id), WithJsonSchema({"type": "string", "pattern": PANEL_ID_PATTERN})
+]
+
+
+class BookPanel(CoreModel):
+    r"""One panel of a book: its id, and its Panel Core.
+
+    Attributes:
+        id: The panel's id: its name, as `panels:` gives it, or names joined by `/`.
+        core: The panel, a whole Panel Core with its own header: the document its own
+            `.core.json` is, value for value.
+        extras: Anything a tool wants to keep on this entry, never interpreted. Left out
+            when empty.
+        extensions: Data for a renderer, under its reverse-DNS name. Left out when empty.
+
+    Example:
+        >>> import scenet
+        >>> from scenet import BookPanel
+        >>> book = scenet.compile("cast: {a: {reference: alice}}\npanels: {one: {}}")
+        >>> (entry,) = book.core.panels
+        >>> isinstance(entry, BookPanel), entry.id, entry.core == book.panels["one"].core
+        (True, 'one', True)
+
+    See Also:
+        :class:`BookCore <scenet.core.BookCore>`, the book it is in.
+    """
+
+    id: PanelId
+    core: PanelCore
+
+
+class BookCore(CoreDocument):
+    r"""A whole document compiled: every panel and every page, in one Core document.
+
+    The third kind of Core, beside :class:`PanelCore <scenet.core.PanelCore>` and
+    :class:`PageCore <scenet.core.PageCore>`, and of the same format: it adds nothing to
+    either. Each panel is its whole Panel Core and each page its Page Core, written as their
+    own files are, so a book is the files a build writes, in one. Reading one back holds it
+    together: every frame names a panel the book holds, no two panels have one id, and every
+    document in it is of the book's version.
+
+    Attributes:
+        schema_url: `$schema` in the file: the versioned address of the schema it is
+            written to.
+        format: Always `scenet.book`.
+        format_version: The version of the format, `major.minor`; every document in the
+            book is of it.
+        units: Always `0.1mm`.
+        extensions_required: The extensions a reader must implement to draw this document as
+            it was meant, by reverse-DNS name. A reader that does not refuses it. Left out
+            when empty.
+        extras: Anything a tool wants to keep on the document, never interpreted. Left out
+            when empty.
+        extensions: Data for a renderer, under its reverse-DNS name. Left out when empty.
+        panels: Every panel, in reading order, each under its id.
+        pages: One Page Core per page, in order; empty, and still written, for a document
+            with no pages.
+        meta: Anything said of the book as a whole, as JSON, never interpreted. Left out
+            when empty.
+
+    Example:
+        >>> import scenet
+        >>> from scenet import BookCore
+        >>> book = scenet.compile(
+        ...     "cast: {a: {reference: alice}}\n"
+        ...     "panels: {one: {}, two: {}}\n"
+        ...     "pages: [{tiers: [{panels: [one, two]}]}]"
+        ... )
+        >>> core = book.core
+        >>> isinstance(core, BookCore), [panel.id for panel in core.panels], len(core.pages)
+        (True, ['one', 'two'], 1)
+        >>> BookCore.from_json(core.to_json()) == core
+        True
+
+    See Also:
+        :attr:`Book.core <scenet.pipeline.Book.core>`, which builds one.
+        :class:`BookPanel <scenet.core.BookPanel>`, one panel of it.
+    """
+
+    always: ClassVar[frozenset[str]] = CoreDocument.always | {"pages"}
+    upgraded_from_one: ClassVar[bool] = False
+
+    schema_url: Annotated[
+        str,
+        StringConstraints(pattern=_schema_address("book")),
+        AfterValidator(lambda _: BOOK_CORE_SCHEMA),
+    ] = Field(default=BOOK_CORE_SCHEMA, alias="$schema")
+    format: Literal["scenet.book"] = "scenet.book"
+    panels: tuple[BookPanel, ...]
+    pages: tuple[PageCore, ...] = ()
+    meta: dict[str, JsonValue] = Field(default_factory=dict)
+
+    def digests(self) -> tuple[str, ...]:
+        """Every file the book names by digest, once, in the order its panels name them.
+
+        Each panel's fonts, in the order :class:`Face <scenet.ir.Face>` lists them, then the
+        picture it is drawn over. Shipped faces are among them: a renderer finds those
+        itself, and is handed the rest.
+
+        Returns:
+            The SHA-256 digests, each once.
+        """
+        named: dict[str, None] = {}
+        for panel in self.panels:
+            fonts = panel.core.fonts
+            named.update((fonts[face].sha256, None) for face in Face if face in fonts)
+            backdrop = panel.core.backdrop
+            if backdrop is not None and backdrop.image is not None:
+                named[backdrop.image.sha256] = None
+        return tuple(named)
+
+    def to_json(self) -> str:
+        """Serialise deterministically, exactly as a Panel Core is."""
+        return _written(self)
+
+    @classmethod
+    def from_json(cls, text: str) -> Self:
+        """Read a Book Core back in.
+
+        Args:
+            text: A Book Core document.
+
+        Returns:
+            The parsed book.
+
+        Raises:
+            CoreSyntaxError: The text is not JSON, not a Book Core, or a book that does not
+                hold together. Also a `ValueError`.
+        """
+        return _read_back(cls, text, "Book Core")
+
+
+def _documents(core: CoreDocument) -> Iterator[tuple[tuple[str | int, ...], CoreDocument]]:
+    """A document, then each document in it, by where it is."""
+    yield (), core
+    if isinstance(core, BookCore):
+        for index, panel in enumerate(core.panels):
+            yield ("panels", index, "core"), panel.core
+        for index, page in enumerate(core.pages):
+            yield ("pages", index), page
+
+
+def _headers_in_a_book(
+    payload: dict[str, Any],
+) -> tuple[tuple[str | int, ...], str] | None:
+    """Where a document in a book does not say it is of its kind and of the book's version.
+
+    Read before the models, which would take a missing header for this version's, and write
+    any version of this major as this one.
+    """
+    nested: list[tuple[tuple[str | int, ...], object, str, str]] = [
+        (("panels", index, "core"), entry.get("core"), "panel", "scenet.panel")
+        for index, entry in enumerate(payload.get("panels") or ())
+        if isinstance(entry, dict)
+    ]
+    nested += [
+        (("pages", index), page, "page", "scenet.page")
+        for index, page in enumerate(payload.get("pages") or ())
+    ]
+    version = payload["format_version"]
+    for path, document, noun, kind in nested:
+        if not isinstance(document, dict):
+            continue
+        for key, said in (
+            ("format", f"a {noun} in a book is a {json.dumps(kind)}"),
+            (
+                "format_version",
+                f"every document in a book is of the book's version, {json.dumps(version)}",
+            ),
+        ):
+            expected = kind if key == "format" else version
+            if document.get(key) != expected:
+                found = f"it is {_shown(document[key])}" if key in document else "it is missing"
+                return (*path, key), f"{found}, and {said}"
+    return None
+
+
+def _unheld(book: BookCore) -> tuple[tuple[str | int, ...], str] | None:
+    """Where a book does not hold together: an id held twice, or a frame naming no panel."""
+    held: dict[str, int] = {}
+    for index, panel in enumerate(book.panels):
+        if panel.id in held:
+            return ("panels", index, "id"), (
+                f"{json.dumps(panel.id)} is the id of panels.{held[panel.id]} already, and each "
+                "panel in a book has its own"
+            )
+        held[panel.id] = index
+    for page_index, page in enumerate(book.pages):
+        for frame_index, frame in enumerate(page.frames):
+            for key in ("panel", "inset_of"):
+                named = getattr(frame, key)
+                if named is not None and named not in held:
+                    return ("pages", page_index, "frames", frame_index, key), (
+                        f"names the panel {json.dumps(named)}, which this book does not hold"
+                    )
+    return None
+
+
 def point_pair(point: Point) -> tuple[float, float]:
     """Convert a point to the rounded `(x, y)` pair a Core document stores."""
     return point.as_tuple()
@@ -2114,12 +2407,16 @@ def round_pairs(points: tuple[Point, ...]) -> tuple[tuple[float, float], ...]:
 
 
 __all__ = [
+    "BOOK_CORE_SCHEMA",
     "CORE_FORMAT_MAJOR",
     "CORE_FORMAT_MINOR",
     "CORE_FORMAT_VERSION",
     "CORE_UNITS",
+    "PANEL_ID_PATTERN",
     "PRECISION",
     "Blob",
+    "BookCore",
+    "BookPanel",
     "Box",
     "Capsule",
     "CoreActor",
