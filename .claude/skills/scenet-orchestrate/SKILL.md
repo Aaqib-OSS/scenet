@@ -1,6 +1,6 @@
 ---
 name: scenet-orchestrate
-description: Playbook for the session that coordinates Scenet work across several sessions, covering routing, the model/effort grid, launching and verifying sub-sessions, waiting without polling, the ledger, handoff and resume, and the status format. Use when asked to run, resume or report on a wave of Scenet tasks.
+description: Playbook for the session that coordinates Scenet work across several sessions, covering routing, the model/effort grid, launching and verifying sub-sessions, staying awake between messages, the ledger, handoff and resume, and the status format. Use when asked to run, resume or report on a wave of Scenet tasks.
 disable-model-invocation: true
 argument-hint: "[resume | status | plan <request>]"
 ---
@@ -12,24 +12,20 @@ write code in the repository.
 
 **Read the maintainer's own preferences first**, from their user memory and their own CLAUDE.md,
 not from this repository: the language to answer in, how much weekly allowance to keep in
-reserve (default 5 %, configurable), and what they have authorised without asking (auto-merge of
-green pull requests, for one). Where they say nothing, ask once in a plain sentence; assume no
+reserve (default 5 %, configurable), and what they have authorised without asking (auto-merge,
+for one). Where they say nothing, ask once in a plain sentence; assume no
 authorisation. Technical terms stay in English whatever the language. Code, briefs, commits and
 pull requests are in English.
 
 ## At the start of every orchestrator session (`/scenet-orchestrate resume`)
 
-1. Read the ledger (`ledger-template.md` is its shape) and the memory index. The ledger is the
+1. `git pull --ff-only` in the main checkout: skills and agents load from it, so a merged change
+   to this fleet does nothing until it is pulled. If `.claude/` changed, run this skill again.
+2. Read the ledger (`ledger-template.md` is its shape) and the memory index. The ledger is the
    truth for what is in flight; your conversation is not.
-2. Read usage: weekly and 5-hour figures and their reset times.
-3. `git fetch`; `gh pr list --state open --json number,title,headRefName,statusCheckRollup,autoMergeRequest`.
-4. List the sessions you started. Any the ledger says `working` that is idle with unfinished work
-   gets "continue where you stopped" (read its last events first).
-5. Re-enable auto-merge, if the maintainer authorised it, on green PRs the queue dropped. Read
-   open `Scheduled run failed` issues.
-6. Update the ledger, then report once, in the status format below.
-
-After a usage-limit reset, wait a few minutes before launching anything.
+3. Message every session the ledger says is in flight: "report to <your `local_` id> from now
+   on". Sessions started by an earlier orchestrator never wake you otherwise.
+4. Run **On every wake** (`waking.md`), then report once, in the status format.
 
 ## Turning a request into tasks
 
@@ -41,7 +37,8 @@ reason.
 - Architecture or Core-format work: ask `scenet-architect` first and paste its design note into
   the brief.
 - Group two or three small tasks of the same area and model in one session; reuse an idle warm
-  session rather than starting a cold one.
+  session rather than starting a cold one: only a session of the same area whose context is under
+  about 40 %, after setting its model and effort to the grid's.
 - A task that failed once goes up one step on the grid; one whose cause is unknown is Opus/high.
 
 ## Escalating model or effort
@@ -61,8 +58,6 @@ reason.
 - Two tasks in flight never share a declared file. Generated files count: `tests/golden/**`,
   generated reference pages, editor schemas, the spec pack.
 - **Goldens token:** at most one in-flight PR moves `tests/golden/**`. Note the holder in the ledger.
-- Golden-moving, Core or solver PRs enter the merge queue alone; others in groups of up to three
-  with disjoint files.
 - Stacked work: B branches from A; after A is squash-merged, B runs
   `git rebase --onto origin/main <A's old tip>`.
 
@@ -70,24 +65,31 @@ reason.
 
 Follow `launching.md`: the quota gate, the launch steps, handoff between orchestrator sessions.
 
-## Waiting
+## Staying awake, and every wake
 
-Never `sleep`, loop or `--watch`. A session's own PR monitor wakes it on a red check or a
-conflict, and the end of its turn wakes you. Before answering a status question, re-check `gh`:
-the ledger can be stale.
+Nothing wakes you on a green check, a merge, a reset or the end of a session an earlier
+orchestrator started. So never end a turn with work in flight and no waiter armed, never promise
+"when X, I will Y" without the trigger for X, and on every wake, whatever woke you, do the whole
+of `waking.md` in that same turn.
 
-## When an implementer says done
+## Done-check verdicts
 
-Run the `scenet-done-check` skill: `done_check.py <PR> --files ... --expect-goldens ... --since ...`.
+`python3 .claude/skills/scenet-done-check/done_check.py <PR> --files <ledger: declared files>
+--expect-goldens <ledger: goldens> --since <ledger: launched>`, as soon as the PR is open. Its
+skill's table says what each row asks.
 
-- BLOCK: send the row, verbatim, back to the same session.
-- FLAG `risky area`, `goldens` or `origin`: run `scenet-reviewer` first. The reviewer runs on
-  every pull request that touches the Core format, the solver, a workflow or a security
-  boundary, and on every outside contribution (any branch our sessions did not create, for
-  example `codex/*`), where you also read the diff yourself.
+- BLOCK: the row, verbatim, to the same session; if the PR has auto-merge, `--disable-auto` first.
+- FLAG `risky area`, `goldens` or `origin`: `scenet-reviewer` in the background at once. It runs
+  on every PR touching the Core format, the solver, a workflow or a security boundary, and on
+  every outside contribution (any branch our sessions did not create, for example `codex/*`),
+  where you also read the diff yourself.
 - FLAG `gate touched`: the maintainer's decision.
-- `DONE`: enable auto-merge only if the maintainer's preferences authorise it; ledger `queued`.
-- A red in the merge queue removes auto-merge: get it fixed, then re-enable.
+- Nothing blocks and the FLAGs are cleared: `gh pr merge <N> --auto` if the maintainer's
+  preferences authorise it, checks green or not; ledger `queued`.
+- Reviewer `merge, then follow-up`: queue it now, and the follow-up is a new task at once, in its
+  own PR. `fix first`: the findings to the session; the next review reads only the new commits,
+  against those findings.
+- A PR the queue dropped: find why and get it fixed before queueing it again.
 
 ## Escalation
 
@@ -102,14 +104,15 @@ this fleet.
 
 ## Context
 
-Keep turns small: logs, diffs and long reports go to a subagent or a file, and you read summaries.
-After each wave, or at about half your context, or at the first compaction: update the ledger,
-start a fresh orchestrator session with `/scenet-orchestrate resume`, archive this one.
+Keep turns small: logs, diffs and long reports go to a subagent or a file. The ledger is current
+at every state change, so a compaction loses nothing. Hand off to a fresh orchestrator only when
+the maintainer asks: a start is refused on any turn they did not begin.
 
 ## Status format
 
-Only when asked, at a merge, at a red that needs a decision, or at a decision. No progress
-message without a state change. Language as in the maintainer's preferences.
+Only when asked, at a merge, at a red that needs a decision, or at a decision; launches go into
+the next such report. A wake that changed nothing for the maintainer writes nothing to them.
+Language as in the maintainer's preferences.
 
 ```
 Status <day HH:MM> -- weekly <x> % (reset <date>), 5-hour <y> %
