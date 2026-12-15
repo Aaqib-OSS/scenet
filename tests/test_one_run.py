@@ -64,14 +64,37 @@ def test_five_faults_from_five_stages_give_five_findings_in_one_run() -> None:
     assert len(found) == 5, found
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError, reason="#369: speaker for by gives two findings"
-)
 def test_speaker_written_for_by_is_one_finding_naming_both_keys() -> None:
     found = _errors(SPEAKER_FOR_BY)
     assert len(found) == 1, found
     assert "speaker" in found[0]
     assert "by" in found[0]
+
+
+@pytest.mark.parametrize(
+    ("say", "found"),
+    [
+        (
+            "{speaker: alice, txt: Hello}",
+            [
+                ("unknown-key", ("script", 0, "say", "speaker")),
+                ("unknown-key", ("script", 0, "say", "txt")),
+            ],
+        ),
+        (
+            "{speaker: alice, by: alice, text: Hello}",
+            [("unknown-key", ("script", 0, "say", "speaker"))],
+        ),
+    ],
+    ids=["beside-another-unknown-key", "beside-by"],
+)
+def test_speaker_stands_for_by_only_where_by_is_missing(
+    say: str, found: list[tuple[str, tuple[str | int, ...]]]
+) -> None:
+    text = SPEAKER_FOR_BY.replace("{speaker: alice, text: Hello}", say)
+    assert _found(text) == found
+    messages = [item.message for item in diagnose_source(text)]
+    assert ("did you mean 'by' for 'speaker'?" in messages[0]) is (len(found) == 2)
 
 
 def test_twelve_mistakes_give_twelve_findings_in_one_run() -> None:
