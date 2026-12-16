@@ -92,8 +92,28 @@ class TestAScene:
     def test_check_notes_each_relation_dropped(self):
         found = diagnose_source(SCENE)
         assert {(item.rule, item.level) for item in found} == {("dropped-relation", "note")}
-        assert [item.path for item in found] == [("panels", "alone", "cast", "bob")] * 2
+        assert [item.path for item in found] == [
+            ("panels", "alone", "staging", 0),
+            ("panels", "alone", "staging", 1),
+        ]
         assert "alice looking_at bob" in found[1].message
+
+    def test_a_relation_inherited_through_over_is_noted_where_it_is_written(self):
+        """The note sits on the relation's line, in the panel that writes `staging`."""
+        text = (
+            "cast:\n  alice: {reference: alice}\n  bob: {reference: bob}\n"
+            "panels:\n"
+            "  first:\n"
+            "    staging: [alice left_of bob]\n"
+            "    script: [{say: {by: alice, text: Hi.}}]\n"
+            "  second:\n"
+            "    over: first\n"
+            "    cast: {bob: null}\n"
+        )
+        (found,) = diagnose_source(text)
+        assert found.path == ("panels", "second", "staging", 0)
+        assert found.region is not None
+        assert found.region.start.line == 6
 
     def test_a_panel_that_removes_him_alone_is_not_noted(self):
         source = SCENE.replace("staging:\n  - alice left_of bob\n  - alice looking_at bob\n", "")
@@ -249,7 +269,7 @@ class TestHeardFromOffPanel:
     def test_only_what_cannot_hold_is_noted(self):
         found = diagnose_source(HEARD)
         assert [(item.rule, item.path) for item in found] == [
-            ("dropped-relation", ("panels", "heard", "cast", "carol"))
+            ("dropped-relation", ("panels", "heard", "staging", 1))
         ]
         assert "carol left_of bob" in found[0].message
 
