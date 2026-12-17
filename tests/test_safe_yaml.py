@@ -16,7 +16,14 @@ import yaml
 
 from scenet.assets.contract import load_puppet
 from scenet.errors import AssetError
-from scenet.safe_yaml import DuplicateKeyError, describe, load
+from scenet.safe_yaml import (
+    _ECHO_LIMIT,
+    DuplicateKeyError,
+    ProfileError,
+    _echo,
+    describe,
+    load,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -307,6 +314,44 @@ _COMPLAINTS: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
     ('text: "Hi." tone: "loud"\n', ("line of its own",), ("double it", "''")),
     ("text: 'Hi.' prefer: top  # don't\n", ("line of its own",), ("double it", "''")),
     ("text: 'It's: fine'\n", (_QUOTE, "''"), ("line of its own",)),
+    # A value that holds ` #` is not a comment: the quote still closed early (#368).
+    ("text: 'l'homme: le #1'\n", (_QUOTE, "''"), ("own line", "`,`")),
+    ("text: 'It's: number #1'\n", (_QUOTE, "''"), ("own line", "`,`")),
+    ("a: {text: 'l'homme: le #1'}\n", (_QUOTE, "''"), ("own line", "may be missing")),
+    ('text: "Say "Next: now" #1"\n', (_QUOTE,), ("own line", "`,`")),
+    ("text: 'Hi.' prefer: top  # it's\n", ("line of its own",), ("double it", "''")),
+    ("text: 'Hi.' prefer: top # 'a' #\n", ("line of its own",), ("double it", "''")),
+    ("text: 'a'b: c #d'\n", (_QUOTE,), ("own line",)),
+    ("a: 'x'y: 1 # 'z\n", ("line of its own",), ("double it",)),
+    ("a: {b: 'x' c: 'y'} # n\n", ("`,` may be missing",), ("double it",)),
+    # Quotes inside a value that holds a `word: `: still the quote that is wrong.
+    ("text: 'l'homme: 'oui''\n", (_QUOTE, "''"), ("own line", "`,`")),
+    ("text: 'It's: 'quoted' fine'\n", (_QUOTE, "''"), ("own line", "`,`")),
+    ('text: "Say "Next: "now"" ok"\n', (_QUOTE,), ("own line", "`,`")),
+    ("a: {text: 'l'homme: 'oui''}\n", (_QUOTE, "''"), ("own line", "may be missing")),
+    ("text: 'a'b: 'c' d'\n", (_QUOTE, "''"), ("own line",)),
+    # But a quoted value of its own after a quote that did close well is still fine.
+    ("text: 'Hi.' prefer: 'top'\n", ("line of its own",), ("double it", "''")),
+    ("text: 'Hi.' prefer: 'top' # n\n", ("line of its own",), ("double it", "''")),
+    ('text: "Hi." prefer: "top" # n\n', ("line of its own",), ("double it", "''")),
+    ("a: {by: 'x' text: 'y'}\n", ("`,` may be missing",), ("double it", "''")),
+    # A colon in text beside a comma: the value is text, and the message says so.
+    ("title: Staging, spelled: out\n", ('title: "Staging, spelled: out"', "quotes"), (_GENERIC,)),
+    (
+        "a:\n  b: One, two: three\n",
+        ('b: "One, two: three"', "line of its own"),
+        (_GENERIC,),
+    ),
+    ("title: Hi, there: you, now: go\n", ('"Hi, there: you, now: go"',), (_GENERIC,)),
+    ("a: {b: c, d: e: f}\n", ('d: "e: f"',), ()),
+    # A line that starts with a quote and has no key: the quote is blamed, not a `:`.
+    ('a: b\n"c d"\n', ("line 2", 'starts with a `"`', "no `:` follows"), ("no `:` after it",)),
+    ("a: b\n'c' d\n", ("line 2", "starts with a `'`"), ("no `:` after it",)),
+    ('a:\n  - x\n  "y"\n', ("line 3", 'starts with a `"`'), ("no `:` after it",)),
+    ('a: b\n"Hi" he said\nc: 1\n', ("line 2", "does not belong"), ("no `:` after it",)),
+    ("a: b\n'x' 'y'\n", ("line 2", "starts with a `'`"), ("no `:` after it",)),
+    # No quote there: the older message stands.
+    ("a: b\nc d\n", ("line 2", "no `:` after it"), ("starts with",)),
     # A line with no key.
     ("a: b\nc\n", ("`key: value`", "line 2"), ()),
     ("a: b\nc d\n", ("`key: value`", "line 2"), ()),
@@ -346,6 +391,22 @@ class TestSyntaxErrorsInScenetsWords:
         assert [word for word in _PARSER_WORDS if word in message] == [], message
         for word in says:
             assert word in message, (word, message)
+        for word in never:
+            assert word not in message, (word, message)
+
+    @pytest.mark.parametrize(
+        ("text", "says", "never"),
+        [(row[0], row[1], row[2]) for row in _COMPLAINTS],
+        ids=[f"{n:02}" for n, _ in enumerate(_COMPLAINTS)],
+    )
+    def test_every_complaint_is_the_same_with_windows_line_ends(
+        self, text: str, says: tuple[str, ...], never: tuple[str, ...]
+    ) -> None:
+        message = _said(text.replace("\n", "\r\n"))
+        assert "\r" not in message, repr(message)
+        for word in says:
+            if not re.fullmatch(r"line \d+, column \d+", word):
+                assert word in message, (word, message)
         for word in never:
             assert word not in message, (word, message)
 
@@ -389,6 +450,242 @@ class TestTimeOnUntrustedText:
         assert large < 5, large
 
 
+# What a quote followed by `word:` is, said three ways: a stray quote inside the text (double
+# it), a quoted value followed by a pair that has its own line (block), or by one that lost
+# its comma (flow). Guessing which from one line was adjusted three times in review of
+# #628 and #629, each fix breaking a nearby family: so every input any review produced is a
+# row, and a change to the guess must keep them all.
+_STRAY = (("double it", "''"), ("line of its own", "may be missing"))
+_OWN_LINE = (("line of its own",), ("double it", "''", "may be missing"))
+_COMMA = (("`,` may be missing",), ("double it", "''", "line of its own"))
+
+_MUST_KEEP: list[tuple[str, tuple[tuple[str, ...], tuple[str, ...]]]] = [
+    # A ` #` inside the text is text, not a comment.
+    ("text: 'l'homme: le #1'\n", _STRAY),
+    ("text: 'It's: number #1'\n", _STRAY),
+    ("a: {text: 'l'homme: le #1'}\n", _STRAY),
+    ("a: [ 'l'homme: le #1' ]\n", _STRAY),
+    ('text: "Say "Next: now" #1"\n', _STRAY),
+    ("text: 'l'homme: le #1' \n", _STRAY),
+    ("text: 'l'homme: le #1',\n", _STRAY),
+    # A comment is a comment, whatever apostrophe it holds.
+    ("text: 'Hi.' prefer: top  # don't\n", _OWN_LINE),
+    ("text: 'Hi.' prefer: 'top' # c\n", _OWN_LINE),
+    ("a: {b: 'x' c: 'y'} # n\n", _COMMA),
+    # Quotes nested inside the text, with a value-looking `word: 'x'` in it.
+    ("text: 'l'homme: 'oui''\n", _STRAY),
+    ("text: 'It's: 'quoted' fine'\n", _STRAY),
+    ('text: "Say "Next: "now"" ok"\n', _STRAY),
+    ("a: {text: 'l'homme: 'oui''}\n", _STRAY),
+    ("text: 'a'b: 'c' d'\n", _STRAY),
+    ("text: 'l'homme: 'oui'' # c\n", _STRAY),
+    # An apostrophe, then a colon.
+    ("text: 'It's: fine'\n", _STRAY),
+    ("text: 'It's: fine' # note\n", _STRAY),
+    ('text: "Read "Chapter: One" now"\n', _STRAY),
+    ("text: 'l'homme: oui'\n", _STRAY),
+    ("a: {text: 'l'homme: oui'}\n", _STRAY),
+    # A quoted value, then a pair with its own line (block).
+    ("text: 'Hi.' prefer: 'top'\n", _OWN_LINE),
+    ("text: 'Hi.' prefer: 'top',\n", _OWN_LINE),
+    ("text: 'Hi' prefer: 'top' extra\n", _OWN_LINE),
+    ("text: 'Hi.' prefer: 'it''s'\n", (("line of its own",), ("double it", "may be missing"))),
+    ('text: "Hi." prefer: "a\\"b"\n', _OWN_LINE),
+    ('text: "Hi." prefer: "top" kind: "x"\n', _OWN_LINE),
+    ('text: "Hi." prefer: "top"\n', _OWN_LINE),
+    ('text: "Hi." tone: "loud"\n', _OWN_LINE),
+    ('text: "Hi." prefer: top\n', _OWN_LINE),
+    # A quoted value, then a pair that lost its comma (flow), once and more than once.
+    ('a: {by: "1984" text: "Big Brother is watching."}\n', _COMMA),
+    ('a: {by: "alice" text: "Hi" prefer: "top"}\n', _COMMA),
+    ('a: {reference: "alice" at: "center" facing: "left"}\n', _COMMA),
+    ('a: {by: "alice", text: "Hi" prefer: "top" kind: "x"}\n', _COMMA),
+    ('a: {by: "alice" text: "Hi", prefer: "top"}\n', _COMMA),
+    ("a: {b: 'x' c: 'y' d: 1}\n", _COMMA),
+    ("a: {b: 'x' c: 'y', d: 1}\n", _COMMA),
+    ('a: {text: "Hi" by: alice, note: "x"}\n', _COMMA),
+    ("a: {text: 'Hi' by: alice, kind: 'x'}\n", _COMMA),
+    ('a: {text: "Hi." prefer: top}\n', _COMMA),
+    ("a: {reference: bob pose: x}\n", (("`,` may be missing",), ("double it",))),
+    # No space after the closing quote, an empty value, a later comma, a comment ending in a quote.
+    ("text: 'Hi.'prefer: top\n", _OWN_LINE),
+    ("text: 'a'b: 'c'\n", _OWN_LINE),
+    ("text: 'x' y: ''\n", (("line of its own",), ("double it", "may be missing"))),
+    ("a: {text: 'Hi.' prefer: 'top', by: bob}\n", _COMMA),
+    ('text: "Hi." prefer: "top" #"\n', _STRAY),
+    ("year: '1984' is: good # '\n", _STRAY),
+    ("text: 'Hi' x: 1 #'\n", _STRAY),
+    ("text: 'a' b: 'c' # 'd'\n", _STRAY),
+    # Quoted items with no comma between them in a list.
+    ("a: ['x' 'y' 'z']\n", _COMMA),
+    ("a: [ 'x' 'y' ]\n", _COMMA),
+    ('a: ["x" "y"]\n', _COMMA),
+]
+
+#: Known limits, recorded so a change to them is a decision: a comment that ends in the quote
+#: the text opened with, and a quoted key with no colon.
+_KNOWN_LIMITS: list[tuple[str, tuple[tuple[str, ...], tuple[str, ...]]]] = [
+    ("text: 'Hi.' prefer: top # say 'x'\n", _STRAY),
+    ("text: 'It's: number #1' # note\n", _OWN_LINE),
+    ('a: {"b" c}\n', (("double it",), ())),
+]
+
+
+class TestAQuoteThenAWordColon:
+    @pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"], ids=["lf", "crlf", "cr"])
+    @pytest.mark.parametrize(("text", "expected"), _MUST_KEEP + _KNOWN_LIMITS)
+    def test_each_input_that_a_review_produced_keeps_its_advice(
+        self, text: str, expected: tuple[tuple[str, ...], tuple[str, ...]], newline: str
+    ) -> None:
+        """Windows checks files out with CRLF: a line end is never part of the advice."""
+        says, never = expected
+        message = _said(text.replace("\n", newline))
+        assert "\r" not in message, repr(message)
+        assert "\n" not in message, repr(message)
+        assert [word for word in _PARSER_WORDS if word in message] == [], message
+        for word in says:
+            assert word in message, (text, word, message)
+        for word in never:
+            assert word not in message, (text, word, message)
+
+
+_ENDINGS = {
+    "crlf": "\r\n",
+    "cr": "\r",
+    "nel": "\x85",
+    "ls": "\u2028",
+    "ps": "\u2029",
+}
+
+
+def _with_line_ends(text: str, ending: str) -> str:
+    return text.replace("\n", ending)
+
+
+def _mixed(text: str) -> str:
+    """Every second line end is a `\\r\\n`: a file edited on two systems."""
+    parts = text.split("\n")
+    return (
+        "".join(part + ("\r\n" if index % 2 else "\n") for index, part in enumerate(parts[:-1]))
+        + parts[-1]
+    )
+
+
+def _gallery_with_a_mistake() -> list[tuple[str, str]]:
+    """The smallest gallery files, each with one comma, bracket or quote broken."""
+    files = sorted(
+        (ROOT / "examples" / "gallery").glob("*.panel.yaml"), key=lambda p: p.stat().st_size
+    )
+    cases: list[tuple[str, str]] = []
+    for path in files[:3]:
+        text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        lines = text.split("\n")
+        flow = [n for n, line in enumerate(lines) if "{" in line and ", " in line]
+        for n in flow[:3]:
+            broken = [*lines]
+            broken[n] = lines[n].replace(", ", " ", 1)
+            cases.append((f"{path.stem}: comma, line {n + 1}", "\n".join(broken)))
+        if "]" in text:
+            cases.append((f"{path.stem}: closer", text.replace("]", "", 1)))
+        if '"' in text:
+            first = text.index('"')
+            cases.append((f"{path.stem}: quote", text[: first + 2] + '"' + text[first + 2 :]))
+        cases.append((f"{path.stem}: colon", text.replace("text: ", "text: Wait: ", 1)))
+    return [case for case in cases if _does_not_parse(case[1])]
+
+
+def _does_not_parse(text: str) -> bool:
+    try:
+        load(text)
+    except yaml.YAMLError:
+        return True
+    return False
+
+
+#: Documents with a comment, a line-initial bracket, or a closer error after line 1: the places
+#: where a line end is read for something other than the end of the line.
+_LINE_END_ROWS = [
+    "x: 1\na: [1, }\n",
+    "# c\na: {reference: bob pose: x}\n",
+    "# one\n# two\n\ncast:\n  a: {b: c, d: e f: g}\n",
+    'a: "x\ny"\nb: [1, }\n',
+    "a: 1\n[b, }\n",
+    "a: 1\n  # a comment\n  b: {c: 1,, d: 2}\n",
+    "a: 1\nb:\n  - [x, y\n  - z\n",
+    "a: {b: 1,\n  c: 2 d: 3}\n",
+    "a: [1,\n  # note\n  2}\n",
+    "a: b\n# c\ntext: Wait: what?\n",
+    "a: b\n# c\ntext: 'It's: fine'\n",
+    "a: b\n# c\ntext: 'Hi.' prefer: 'top'\n",
+    "a: b\n# c\nc: {text: 'Hi.' prefer: 'top'}\n",
+    "a:\n  b: 1\n  c: 2\n d: 3\n",
+]
+
+
+class TestEveryLineEndReadsTheSame:
+    """A document says the same wherever its lines end, and points at the same place.
+
+    PyYAML counts `\\n`, `\\r\\n`, `\\r`, NEL, LS and PS as line ends, so a check that finds
+    a line from the text must too. Every table of this file is rendered with each of them.
+    """
+
+    @pytest.mark.parametrize("ending", [*_ENDINGS, "mixed"])
+    @pytest.mark.parametrize(
+        "text",
+        [
+            *[row[0] for row in _COMPLAINTS],
+            *[row[0] for row in _MUST_KEEP],
+            *_LINE_END_ROWS,
+            *[case[1] for case in _gallery_with_a_mistake()],
+        ],
+    )
+    def test_the_message_and_the_place_do_not_depend_on_it(self, text: str, ending: str) -> None:
+        with pytest.raises(yaml.YAMLError) as plain:
+            load(text)
+        rendered = _mixed(text) if ending == "mixed" else _with_line_ends(text, _ENDINGS[ending])
+        with pytest.raises(yaml.YAMLError) as other:
+            load(rendered)
+        mark, same = (
+            getattr(plain.value, "problem_mark", None),
+            getattr(other.value, "problem_mark", None),
+        )
+        if (
+            mark is not None
+            and same is not None
+            and (mark.line, mark.column) != (same.line, same.column)
+        ):
+            pytest.skip("the line end changed what the parser reads, not only where it ends")
+        assert describe(other.value) == describe(plain.value)
+
+    def test_no_check_finds_a_line_by_the_kind_of_end_it_expects(self) -> None:
+        """A new `split("\\n")`, `count("\\n")` or `splitlines()` in the module fails here.
+
+        The place to find a line is `_lines` or `_LINE_END`; the table above then shows the
+        check reads every kind of end the same, which the parser counts.
+        """
+        source = (ROOT / "src" / "scenet" / "safe_yaml.py").read_text(encoding="utf-8")
+        found = re.findall(
+            r"\.(?:split|rsplit|count|find|rfind|index|rindex|partition|rpartition)\(\s*[\"']\\n"
+            r"|\.splitlines\(",
+            source,
+        )
+        assert found == [], found
+
+    @pytest.mark.parametrize(
+        ("text", "says"),
+        [
+            ("x: 1\ra: [1, }\r", "line 2, column 4"),
+            ("x: 1\x85a: [1, }\x85", "line 2, column 4"),
+            ('a: "x\u2028y"\nb: [1, }\n', "line 3, column 4"),
+            ('a: "x\u2029y"\nb: [1, }\n', "line 3, column 4"),
+            ("# c\ra: {reference: bob pose: x}\r", "`,` may be missing before `pose:`"),
+            ("# c\ra: [1, }\r", "line 2, column 4"),
+        ],
+    )
+    def test_the_place_is_the_parsers(self, text: str, says: str) -> None:
+        assert says in _said(text)
+
+
 class TestAMessageEchoesLittle:
     @pytest.mark.parametrize(
         ("text", "cut"),
@@ -407,3 +704,81 @@ class TestAMessageEchoesLittle:
         assert len(message) < 800, len(message)
         message.encode("utf-8")
         assert ("..." in message) is cut, message
+
+
+class TestTheCutNeverSplitsACharacter:
+    """`_echo` cuts at a limit of characters, and never between a letter and its accent."""
+
+    @pytest.mark.parametrize(
+        "unit",
+        [
+            "e\u0301",  # e + combining acute
+            "\U0001f468\u200d\U0001f469\u200d\U0001f467",  # a joined family emoji
+            "\U0001f44b\U0001f3fd",  # a hand and its skin tone
+            "\u2764\ufe0f",  # a heart and its emoji selector
+            "\U0001f1eb\U0001f1f7",  # a flag: two regional indicators
+            "\U0001f3f4\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f",  # a tag flag
+            "\u1112\u1161\u11ab",  # a Hangul syllable written as jamo
+        ],
+    )
+    @pytest.mark.parametrize("pad", range(_ECHO_LIMIT - 6, _ECHO_LIMIT + 1))
+    def test_a_cluster_is_whole_or_gone(self, unit: str, pad: int) -> None:
+        shown = _echo("x" * pad + unit * 8)
+        assert shown.endswith("...")
+        body = shown.removesuffix("...")
+        assert body.removeprefix("x" * pad) in {unit * count for count in range(9)}, repr(body)
+
+    def test_text_that_fits_is_not_touched(self) -> None:
+        assert _echo("e\u0301" * 10) == "e\u0301" * 10
+
+    def test_a_run_of_marks_is_still_cut(self) -> None:
+        shown = _echo("a" + "\u0301" * 500)
+        assert len(shown) < 200
+
+
+class TestEveryMessageThatEchoesTextIsCapped:
+    """A key, a tag or an anchor of 2 MB is not repeated whole (#368)."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            # A simple key is at most 1,024 characters; a `?` key has no limit.
+            "a: 1\n" + "k" * 1_000 + ": 1\n" + "k" * 1_000 + ": 2\n",
+            "? " + "k" * 2_000_000 + "\n: 1\n? " + "k" * 2_000_000 + "\n: 2\n",
+            "a: !" + "t" * 2_000_000 + " x\n",
+            "a: !<" + "t" * 2_000_000 + "> x\n",
+            "a: &" + "n" * 2_000_000 + " x\n",
+            "a: *" + "n" * 2_000_000 + "\n",
+        ],
+        ids=["repeated-key", "repeated-explicit-key", "tag", "verbatim-tag", "anchor", "alias"],
+    )
+    def test_the_message_is_short(self, text: str) -> None:
+        with pytest.raises(yaml.YAMLError) as caught:
+            load(text)
+        message = describe(caught.value)
+        assert len(message) < 800, len(message)
+        assert len(str(caught.value)) < 800
+        assert "..." in message, message
+        if isinstance(caught.value, ProfileError):
+            assert len(caught.value.summary) < 800
+
+    def test_a_short_key_is_whole(self) -> None:
+        with pytest.raises(DuplicateKeyError) as caught:
+            load("alice: 1\nalice: 2\n")
+        assert "key 'alice' appears twice" in caught.value.summary
+
+
+class TestAJsonErrorIsOneSentence:
+    """A JSON syntax error says what it found, and not where: the finding carries the place."""
+
+    @pytest.mark.parametrize(
+        "text",
+        ['{"name": "kid" "x": 1}', "{'name': 1}", '{"a": [1, 2}', '{"a": 1,}', '{"a": 1\n"b": 2}'],
+    )
+    def test_there_is_no_dump_of_the_line(self, text: str) -> None:
+        with pytest.raises(yaml.YAMLError) as caught:
+            load(text, as_json=True)
+        message = describe(caught.value)
+        for never in ("<json>", 'in "', "\n", "^"):
+            assert never not in message, message
+        assert message.startswith("expected"), message

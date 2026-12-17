@@ -35,6 +35,7 @@ positions (`frontends/positions.py`).
 import importlib
 import math
 import re
+import unicodedata
 from collections.abc import Hashable
 from typing import IO, Any, ClassVar, cast
 
@@ -147,8 +148,9 @@ class DuplicateKeyError(ProfileError):
         self.key = key
         self.first_line = first.start_mark.line + 1
         line = second.start_mark.line + 1
+        shown = _echo(repr(key))
         summary = (
-            f"key {key!r} appears twice in one mapping, first on line {self.first_line} and "
+            f"key {shown} appears twice in one mapping, first on line {self.first_line} and "
             f"again on line {line}; {reader} would keep only the last"
         )
         super().__init__("duplicate-key", summary, second.start_mark, second.end_mark)
@@ -379,12 +381,13 @@ class _ProfileScanner(Reader, Scanner):
         token = super().scan_anchor(TokenClass)
         if TokenClass is AliasToken:
             summary = (
-                f"'*{token.value}' is a YAML alias, and {_WITHOUT} anchors or aliases: {ALIAS_HINT}"
+                f"'*{_echo(token.value)}' is a YAML alias, and {_WITHOUT} anchors or aliases: "
+                f"{ALIAS_HINT}"
             )
         else:
             summary = (
-                f"'&{token.value}' is a YAML anchor, and {_WITHOUT} anchors or aliases: write "
-                "the value out where it is used, or inherit it with `over:` or a scene's "
+                f"'&{_echo(token.value)}' is a YAML anchor, and {_WITHOUT} anchors or aliases: "
+                "write the value out where it is used, or inherit it with `over:` or a scene's "
                 "defaults"
             )
         raise ProfileError("yaml-anchor", summary, token.start_mark, token.end_mark)
@@ -393,8 +396,9 @@ class _ProfileScanner(Reader, Scanner):
         """Read a tag, then refuse it where it is written."""
         token = super().scan_tag()
         handle, suffix = token.value
+        shown = _echo((handle or "") + suffix)
         summary = (
-            f"'{handle or ''}{suffix}' is a YAML tag, and {_WITHOUT} tags: a value means what "
+            f"'{shown}' is a YAML tag, and {_WITHOUT} tags: a value means what "
             "it says. Delete the tag, and quote the value if it is text"
         )
         raise ProfileError("yaml-tag", summary, token.start_mark, token.end_mark)
@@ -799,7 +803,10 @@ def _not_the_parsers(error: yaml.YAMLError) -> str:
         if isinstance(error.character, int):
             return f"the text holds a character a document may not hold (U+{error.character:04X})"
         return "the text holds a character a document may not hold"
-    return str(error)
+    # JSON's own error: what it found, without the dump of the line and a caret that
+    # `str` adds, because the finding carries the place.
+    problem = getattr(error, "problem", None)
+    return problem if isinstance(problem, str) and problem else str(error)
 
 
 def _parser_message(error: yaml.YAMLError) -> str:
@@ -841,6 +848,24 @@ def _found(problem: str) -> str:
     return match.group(1) if match else ""
 
 
+#: What the parser counts as the end of a line: so does every place that finds a mark's line.
+_LINE_END = re.compile("\r\n|[\r\n\x85\u2028\u2029]")
+
+#: The characters that end a line, one at a time: what may come right before a token that
+#: starts a line.
+_BREAKS = ("\n", "\r", "\x85", "\u2028", "\u2029")
+
+
+def _lines(text: str) -> list[str]:
+    r"""The lines of a document as the parser counts them, without their line ends.
+
+    A document written on Windows ends its lines with `\r\n`, and a mark's line is the
+    parser's count: splitting on `\n` alone leaves a `\r` at the end of each line, which is
+    neither text nor a space to the checks that read the end of a line.
+    """
+    return _LINE_END.split(text)
+
+
 def _document(mark: Mark | None) -> str | None:
     """The document a mark points into, without the sentinel the reader appends."""
     buffer = getattr(mark, "buffer", None)
@@ -852,7 +877,7 @@ def _previous(mark: Mark | None) -> str:
     text = _document(mark)
     if mark is None or text is None:
         return ""
-    lines = text.split("\n")
+    lines = _lines(text)
     if mark.line >= len(lines):
         return ""
     return lines[mark.line][: mark.column].rstrip()[-1:]
@@ -871,6 +896,61 @@ def _block_end_hint(found: str, mark: Mark | None) -> str:
     return _GENERIC
 
 
+_QUOTED_VALUE = {
+    "'": re.compile(r"'(?:[^']|'')*'"),
+    '"': re.compile(r'"(?:[^"\\]|\\.)*"'),
+}
+
+#: A `word:` that starts a pair, and a run of text with no space and none of one quote.
+_PAIR_KEY = re.compile(r"[^\s,:{}\[\]'\"]+:(?=\s|$)")
+_RUN = {"'": re.compile(r"[^\s']+"), '"': re.compile(r'[^\s"]+')}
+
+
+def _quoted_value_end(text: str, start: int, quote: str) -> int | None:
+    """Where the quoted value that starts at `start` ends, or `None` if it is not one.
+
+    It is one only if it closes, and what follows is a space, a `,`, a closer or the end.
+    """
+    found = _QUOTED_VALUE[quote].match(text, start)
+    if found is None or (found.end() < len(text) and text[found.end()] not in " \t,]}"):
+        return None
+    return found.end()
+
+
+def _stray_quote(rest: str, quote: str) -> bool:
+    """Whether the text after a closing quote holds another quote that is not a value's own.
+
+    A quote that opens a value after `word: ` and closes it again before a space, a `,` or a
+    closer is the next pair's. One anywhere else is part of the text the first quote cut
+    short -- `l'homme: 'oui''` -- so the first quote was the stray. A ` #` after the pairs
+    starts a comment, which holds what it likes -- unless the line ends with the quote, when
+    the ` #` is as likely text (`'l'homme: le #1'`).
+    """
+    comments = not rest.rstrip().rstrip("]}, ").endswith(quote)
+    run = _RUN[quote]
+    pos, end, value_start = 0, len(rest), False
+    while pos < end:
+        char = rest[pos]
+        if char in " \t":
+            pos += 1
+            if comments and rest[pos : pos + 1] == "#":
+                return False
+        elif char == quote:
+            closed = _quoted_value_end(rest, pos, quote) if value_start else None
+            if closed is None:
+                return True
+            pos, value_start = closed, False
+        else:
+            pair = _PAIR_KEY.match(rest, pos)
+            if pair is not None:
+                pos, value_start = pair.end(), True
+            else:
+                found = run.match(rest, pos)
+                pos = found.end() if found is not None else pos + 1
+                value_start = False
+    return False
+
+
 _KEY_AHEAD = re.compile(r"[^\s,:{}\[\]'\"]+:(\s|$|[,}\]])")
 
 
@@ -883,13 +963,11 @@ def _after(mark: Mark | None, *, flow: bool) -> str | None:
     previous = _previous(mark)
     rest = _rest(mark)
     key = _KEY_AHEAD.match(rest)
-    # The same quote again later on the line, in the code and not in a comment, means the
-    # first one was a stray: an apostrophe, or a quote inside the text, which is the case for
-    # doubling it -- unless that quote opens the value of the `word:` that follows, which is
-    # then a quoted value of its own.
-    code = re.split(r"\s#", rest, maxsplit=1)[0]
-    opens_a_value = re.match(r"[^\s,:{}\[\]'\"]+:\s+" + re.escape(previous), code) is not None
-    if previous in ("'", '"') and key is not None and (previous not in code or opens_a_value):
+    # What follows is either more of the text that a stray quote cut short -- an apostrophe, or
+    # a quote inside the text, which is the case for doubling it -- or the next pair, which
+    # has its own line or lost its comma. A quote that is a quoted value of its own, after
+    # a `word:`, belongs to the pair; any other is one more stray (`_stray_quote`).
+    if previous in ("'", '"') and key is not None and not _stray_quote(rest, previous):
         word = _echo(key.group(0).rstrip(",}] \t").rstrip(":"))
         if flow:
             return (
@@ -900,6 +978,20 @@ def _after(mark: Mark | None, *, flow: bool) -> str | None:
         return (
             f"more text follows the closing quote: put `{line}` on a line of its own, or put "
             "the whole value in one pair of quotes"
+        )
+    item = _QUOTED_VALUE.get(previous)
+    if (
+        flow
+        and item is not None
+        and key is None
+        and _quoted_value_end(rest, 0, previous) is not None
+    ):
+        # `['x' 'y']`: a second quoted item, with no comma before it.
+        first = item.match(rest)
+        shown = _echo(first.group()) if first is not None else ""
+        return (
+            f"a `,` may be missing before `{shown}`, or all of it is one piece of text: add "
+            "the comma, or put the whole value in one pair of quotes"
         )
     if previous in ("'", '"'):
         return _QUOTE_CLOSED
@@ -916,8 +1008,50 @@ _ECHO_LIMIT = 80
 
 
 def _echo(text: str) -> str:
-    """Document text for a message, cut to `_ECHO_LIMIT` characters (not bytes)."""
-    return text if len(text) <= _ECHO_LIMIT else text[:_ECHO_LIMIT] + "..."
+    """Document text for a message, cut to `_ECHO_LIMIT` characters (not bytes).
+
+    The cut never falls inside a character that is written as several: it backs up past a
+    combining mark, a joiner or a modifier, so `e` and its accent, or a family emoji, are
+    shown whole or not at all.
+    """
+    if len(text) <= _ECHO_LIMIT:
+        return text
+    cut = _ECHO_LIMIT
+    while cut > 0 and _continues(text, cut):
+        cut -= 1
+    # A run of nothing but marks has no place to cut cleanly: cut it where it is.
+    return text[: cut or _ECHO_LIMIT] + "..."
+
+
+def _continues(text: str, index: int) -> bool:
+    """Whether the character at `index` belongs to the one before it.
+
+    A combining mark, a joiner or what a joiner joins, a modifier, the second half of a flag
+    (two regional indicators), a tag character of a flag of a region, and a Hangul jamo that
+    follows the one that starts its syllable.
+    """
+    char = text[index]
+    code = ord(char)
+    if (
+        unicodedata.combining(char) != 0
+        or unicodedata.category(char) in ("Mn", "Me", "Mc")
+        or char in _JOINERS
+        or 0x1F3FB <= code <= 0x1F3FF  # skin tone
+        or 0xE0020 <= code <= 0xE007F  # tags
+        or 0x1160 <= code <= 0x11FF  # Hangul medial and trailing jamo
+        or text[index - 1] == _ZWJ
+    ):
+        return True
+    if 0x1F1E6 <= code <= 0x1F1FF:
+        run = 0
+        while index - run > 0 and 0x1F1E6 <= ord(text[index - run - 1]) <= 0x1F1FF:
+            run += 1
+        return run % 2 == 1
+    return False
+
+
+_ZWJ = "\u200d"
+_JOINERS = (_ZWJ, "\u200c")
 
 
 def _rest(mark: Mark | None) -> str:
@@ -925,7 +1059,7 @@ def _rest(mark: Mark | None) -> str:
     text = _document(mark)
     if mark is None or text is None:
         return ""
-    lines = text.split("\n")
+    lines = _lines(text)
     return lines[mark.line][mark.column :] if mark.line < len(lines) else ""
 
 
@@ -1017,12 +1151,12 @@ def _open_bracket(mark: Mark | None) -> tuple[str, Mark] | None:
                     index += 1
                 else:
                     quote = ""
-        elif char in "'\"" and adjacent in ("", " ", "\t", "\n", "[", "{", ","):
+        elif char in "'\"" and adjacent in ("", " ", "\t", *_BREAKS, "[", "{", ","):
             quote = char
-        elif char == "#" and adjacent in ("", " ", "\t", "\n"):
-            newline = text.find("\n", index)
-            index = len(text) if newline < 0 else newline
-        elif char in "[{" and before in ("", "\n", ":", "-", ",", "[", "{", "?"):
+        elif char == "#" and adjacent in ("", " ", "\t", *_BREAKS):
+            newline = _LINE_END.search(text, index)
+            index = len(text) if newline is None else newline.start()
+        elif char in "[{" and before in ("", *_BREAKS, ":", "-", ",", "[", "{", "?"):
             stack.append(index)
         elif char in "]}" and stack:
             stack.pop()
@@ -1030,8 +1164,9 @@ def _open_bracket(mark: Mark | None) -> tuple[str, Mark] | None:
     if not stack:
         return None
     start = stack[-1]
-    line = text.count("\n", 0, start)
-    column = start - (text.rfind("\n", 0, start) + 1)
+    # The line and column are the parser's, which counts every kind of line end.
+    ends = [match.end() for match in _LINE_END.finditer(text, 0, start)]
+    line, column = len(ends), start - (ends[-1] if ends else 0)
     return text[start], Mark(mark.name, start, line, column, mark.buffer, mark.pointer)
 
 
@@ -1056,6 +1191,13 @@ def _problem_hint(problem: str, context: str, opened: Mark | None) -> str:
         shown = '"`"' if char == "`" else f"`{char}`"
         return f"{shown} cannot start unquoted text. Put the whole value in quotes"
     if problem.startswith("could not find expected ':'") and opened is not None:
+        if _character(opened):
+            return (
+                f"line {opened.line + 1} starts with a `{_character(opened)}`, which starts a "
+                "quoted key, and no `:` follows it: the quote was never closed, or does not "
+                'belong there. Remove it, or write `"key": value`; quote the whole text if '
+                "it is a value"
+            )
         return (
             f"line {opened.line + 1} has text with no `:` after it. Every line is a "
             "`key: value` pair, or a `- ` list item; quote any text that holds a `:`"
@@ -1158,9 +1300,11 @@ def _colon_hint(mark: Mark | None) -> str | None:
         return None
     key, first, start, value, flow = parts
     quoted = "'" + value.replace("'", "''") + "'" if '"' in value else f'"{value}"'
-    lines = text.split("\n")
+    lines = _lines(text)
     line = lines[mark.line]
     lines[mark.line] = line[:start] + quoted + line[start + len(value) :]
+    # Rebuilt from lines that have lost their ends, so it is joined with one kind, and the
+    # parser counts the same lines in it.
     if not _reads_past("\n".join(lines), mark.line):
         return None
     # A rewrite too long to show whole is not shown; what is quoted is still said.
@@ -1171,9 +1315,13 @@ def _colon_hint(mark: Mark | None) -> str | None:
             f"a `,` may be missing before `{_echo(first.split()[-1])}:`, or the text holds a "
             f"colon and needs quotes. Add the comma, or put the whole value in quotes{example}"
         )
+    other = ""
+    if not flow and re.search(r",\s+[^\s:,]+:(\s|$)", value):
+        # `title: Staging, spelled: out` may be one text, or text and a key that lost its line.
+        other = ". If what follows the comma is another key, put it on a line of its own"
     return (
         "a `:` followed by a space ends a key, so it cannot be part of unquoted text. "
-        f"Put the whole value in quotes{example}"
+        f"Put the whole value in quotes{example}{other}"
     )
 
 
@@ -1188,12 +1336,14 @@ def _colon_parts(mark: Mark | None) -> tuple[str, str, int, str, bool] | None:
     text = _document(mark)
     if mark is None or text is None:
         return None
-    lines = text.split("\n")
+    lines = _lines(text)
     if mark.line >= len(lines):
         return None
     line = lines[mark.line]
     before = line[: mark.column]
-    cut = max(before.rfind(", "), before.rfind("{"), before.rfind("["))
+    # Only inside a bracket is a `, ` or a `{` a separator; in a block it is text.
+    inside = _open_bracket(mark) is not None
+    cut = max(before.rfind(", "), before.rfind("{"), before.rfind("[")) if inside else -1
     head = before[cut + 1 :].lstrip() if cut >= 0 else before.lstrip()
     after = line[mark.column + 1 :]
     tail = re.split(r"[,}\]]", after, maxsplit=1)[0] if cut >= 0 else after
@@ -1203,21 +1353,22 @@ def _colon_parts(mark: Mark | None) -> tuple[str, str, int, str, bool] | None:
         return None
     start = mark.column - len(first)
     value = line[start : mark.column + 1 + len(tail)]
-    if _holds_a_mapping(value):
+    if _holds_a_mapping(value, flow=cut >= 0):
         return None
     return key, first, start, value, cut >= 0
 
 
-def _holds_a_mapping(value: str) -> bool:
+def _holds_a_mapping(value: str, *, flow: bool) -> bool:
     """Whether a value reads as part of a mapping, not as text.
 
-    A closer with no opener, or another `key:` after a comma: quoting that would swallow the
-    structure around it.
+    A closer with no opener, or in a flow collection another `key:` after a comma: quoting
+    that would swallow the structure around it. In a block a comma separates nothing, so
+    `Staging, spelled: out` is text with a colon in it.
     """
     return (
         value.count("]") > value.count("[")
         or value.count("}") > value.count("{")
-        or re.search(r",\s+[^\s:,]+:(\s|$)", value) is not None
+        or (flow and re.search(r",\s+[^\s:,]+:(\s|$)", value) is not None)
     )
 
 
@@ -1259,7 +1410,7 @@ def _indentation_hint(error: yaml.YAMLError) -> str | None:
         or not problem.startswith("expected <block end>")
     ):
         return None
-    lines = buffer.rstrip("\0").split("\n")
+    lines = _lines(buffer.rstrip("\0"))
     if mark.line >= len(lines):
         return None
     here = lines[mark.line]
