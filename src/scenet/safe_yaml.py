@@ -39,16 +39,16 @@ from collections.abc import Hashable
 from typing import IO, Any, ClassVar, cast
 
 import yaml
-from yaml.composer import Composer
+from yaml.composer import Composer, ComposerError
 from yaml.constructor import SafeConstructor
 from yaml.emitter import Emitter
 from yaml.error import Mark
 from yaml.nodes import MappingNode, Node, ScalarNode
-from yaml.parser import Parser
-from yaml.reader import Reader
+from yaml.parser import Parser, ParserError
+from yaml.reader import Reader, ReaderError
 from yaml.representer import SafeRepresenter
 from yaml.resolver import BaseResolver
-from yaml.scanner import Scanner
+from yaml.scanner import Scanner, ScannerError
 from yaml.serializer import Serializer
 from yaml.tokens import AliasToken, AnchorToken, TagToken
 
@@ -757,38 +757,482 @@ def dump(document: object) -> str:
 
 
 def describe(error: yaml.YAMLError) -> str:
-    """The parser's message, with a hint when the fault is a `*` that opened an alias.
+    """What a syntax error is, in Scenet's words, and for the common ones what to write.
 
-    PyYAML's own wording is about anchors and aliases, which nobody writing a line of
-    dialogue would recognise. `text: *told* you` is the likeliest way to meet it: Markdown
-    stresses a word that way, and in YAML an unquoted value starting with `*` is an alias.
+    PyYAML's own text is about scanners and flow nodes, repeats the position the finding
+    already carries, and names a `<unicode string>` that is no file. So a syntax error is
+    said afresh from what the parser found: a `:` inside unquoted dialogue (the likeliest
+    mistake, `text: Wait: what?`), a bracket or a quote never closed, a line indented to
+    line up with nothing, a `*` that opened an alias. Where the parser's complaint is one
+    this does not know, the message still says that the text is not valid and what to
+    check, and never quotes the parser.
+
+    An error that is not the parser's -- a repeated key, a JSON error -- is already worded
+    and comes back as it is.
 
     Args:
         error: What the parser raised.
 
     Returns:
-        A message for the author.
+        A message for the author. It does not repeat the line and column, which the finding
+        carries, except to point at an earlier line (where a bracket was opened).
 
     Example:
         >>> import yaml
         >>> from scenet.safe_yaml import describe, load
         >>> try:
-        ...     load("text: *told* you")
+        ...     load("text: Wait: what?")
         ... except yaml.YAMLError as exc:
-        ...     "quote the whole value" in describe(exc)
+        ...     'text: "Wait: what?"' in describe(exc)
         True
     """
-    context = str(getattr(error, "context", "") or "")
-    if "scanning an alias" in context:
-        return f"{error}\n{ALIAS_HINT}"
-    hint = _indentation_hint(error)
-    if hint is not None:
-        return f"{error}\n{hint}"
+    if not isinstance(error, (ScannerError, ParserError, ComposerError)):
+        return _not_the_parsers(error)
+    return _parser_message(error)
+
+
+def _not_the_parsers(error: yaml.YAMLError) -> str:
+    """What is not a scanner's or a parser's complaint: a refusal, a bad character, JSON's."""
+    if isinstance(error, ProfileError):
+        return error.summary
+    if isinstance(error, ReaderError):
+        if isinstance(error.character, int):
+            return f"the text holds a character a document may not hold (U+{error.character:04X})"
+        return "the text holds a character a document may not hold"
     return str(error)
 
 
+def _parser_message(error: yaml.YAMLError) -> str:
+    """A scanner's or a parser's complaint, said by what the characters at its mark prove."""
+    context = str(getattr(error, "context", "") or "")
+    problem = str(getattr(error, "problem", "") or "")
+    mark: Mark | None = getattr(error, "problem_mark", None)
+    opened: Mark | None = getattr(error, "context_mark", None)
+    found = _found(problem)
+    # Each branch says what it says only where the characters at the mark prove it; where
+    # they do not, the answer is the generic sentence, which claims nothing (#368).
+    if "scanning an alias" in context:
+        return ALIAS_HINT
+    if problem.startswith("expected <block end>"):
+        return _indentation_hint(error) or _block_end_hint(found, mark)
+    if "mapping values are not allowed" in problem or (
+        found == ":" and problem.startswith("expected ','")
+    ):
+        return _colon_hint(mark) or _generic(context, opened)
+    if "quoted scalar" in context:
+        return _quote_hint(problem, context, opened)
+    return _other_hint(problem, context, found, mark, opened)
+
+
+def _other_hint(
+    problem: str, context: str, found: str, mark: Mark | None, opened: Mark | None
+) -> str:
+    """The complaints about a flow collection, a missing value, or anything else."""
+    if problem.startswith("expected ','"):
+        return _flow_hint(context, found, mark, opened)
+    if problem.startswith("expected the node content"):
+        return _missing_hint(context, found, mark)
+    return _problem_hint(problem, context, opened)
+
+
+def _found(problem: str) -> str:
+    """The token the parser says it found, as `]`, `<scalar>` or `<stream end>`; else `""`."""
+    match = re.search(r"(?:found|got) '(.+)'$", problem)
+    return match.group(1) if match else ""
+
+
+def _document(mark: Mark | None) -> str | None:
+    """The document a mark points into, without the sentinel the reader appends."""
+    buffer = getattr(mark, "buffer", None)
+    return buffer.rstrip("\0") if isinstance(buffer, str) else None
+
+
+def _previous(mark: Mark | None) -> str:
+    """The last character that is not a space before the mark on its own line, or `""`."""
+    text = _document(mark)
+    if mark is None or text is None:
+        return ""
+    lines = text.split("\n")
+    if mark.line >= len(lines):
+        return ""
+    return lines[mark.line][: mark.column].rstrip()[-1:]
+
+
+def _block_end_hint(found: str, mark: Mark | None) -> str:
+    """A block that ends at a token that does not belong: said only for what the token is."""
+    if found == "<scalar>":
+        return _after(mark, flow=False) or _GENERIC
+    if found in ("]", "}"):
+        return _never_opened(found)
+    if found == "-":
+        return _LIST_AFTER_KEYS
+    if found == "?":
+        return _KEY_AFTER_LIST
+    return _GENERIC
+
+
+_KEY_AHEAD = re.compile(r"[^\s,:{}\[\]'\"]+:(\s|$|[,}\]])")
+
+
+def _after(mark: Mark | None, *, flow: bool) -> str | None:
+    """What stray text means by the character just before it: a quote, or a finished bracket.
+
+    Text that opens with `word:` after a quote that closed properly is not a quote to double:
+    in a flow mapping a `,` is missing before it, or all of it is one piece of text.
+    """
+    previous = _previous(mark)
+    rest = _rest(mark)
+    key = _KEY_AHEAD.match(rest)
+    # The same quote again later on the line, in the code and not in a comment, means the
+    # first one was a stray: an apostrophe, or a quote inside the text, which is the case for
+    # doubling it -- unless that quote opens the value of the `word:` that follows, which is
+    # then a quoted value of its own.
+    code = re.split(r"\s#", rest, maxsplit=1)[0]
+    opens_a_value = re.match(r"[^\s,:{}\[\]'\"]+:\s+" + re.escape(previous), code) is not None
+    if previous in ("'", '"') and key is not None and (previous not in code or opens_a_value):
+        word = _echo(key.group(0).rstrip(",}] \t").rstrip(":"))
+        if flow:
+            return (
+                f"a `,` may be missing before `{word}:`, or all of it is one piece of text: "
+                "add the comma, or put the whole value in one pair of quotes"
+            )
+        line = _echo(rest.rstrip())
+        return (
+            f"more text follows the closing quote: put `{line}` on a line of its own, or put "
+            "the whole value in one pair of quotes"
+        )
+    if previous in ("'", '"'):
+        return _QUOTE_CLOSED
+    if previous in ("]", "}"):
+        return (
+            f"more text follows the `{previous}` that ends a value. Separate items with a "
+            "comma, or if it is all one piece of text put the whole value in quotes"
+        )
+    return None
+
+
+#: How much of the document a message repeats; a longer piece is cut and ends in `...`.
+_ECHO_LIMIT = 80
+
+
+def _echo(text: str) -> str:
+    """Document text for a message, cut to `_ECHO_LIMIT` characters (not bytes)."""
+    return text if len(text) <= _ECHO_LIMIT else text[:_ECHO_LIMIT] + "..."
+
+
+def _rest(mark: Mark | None) -> str:
+    """The text from the mark to the end of its line."""
+    text = _document(mark)
+    if mark is None or text is None:
+        return ""
+    lines = text.split("\n")
+    return lines[mark.line][mark.column :] if mark.line < len(lines) else ""
+
+
+def _never_opened(closer: str) -> str:
+    return (
+        f"this `{closer}` closes a bracket that was never opened: remove it, or put the "
+        "whole value in quotes if it is text"
+    )
+
+
+def _flow_hint(context: str, found: str, mark: Mark | None, opened: Mark | None) -> str:
+    """A bracket that stops at a token that is neither a `,` nor its own closer."""
+    brace, closer = ("[", "]") if "sequence" in context else ("{", "}")
+    if found == "<stream end>":
+        return f"the `{brace}` opened{_at(opened)} is never closed: add the matching `{closer}`"
+    if found in ("]", "}") and found != closer:
+        return _wrong_closer(found, brace, opened)
+    if found == "<scalar>":
+        return _after(mark, flow=True) or _generic(context, opened)
+    return _generic(context, opened)
+
+
+def _wrong_closer(found: str, brace: str, opened: Mark | None) -> str:
+    closer = "]" if brace == "[" else "}"
+    return (
+        f"this `{found}` does not match the `{brace}` opened{_at(opened)}: "
+        f"a `{brace}` is closed with `{closer}`"
+    )
+
+
+def _missing_hint(context: str, found: str, mark: Mark | None) -> str:
+    """A value the parser expected and did not find: the text ended, or a token cannot be one."""
+    flow = "flow" in context
+    if flow and found == "<stream end>":
+        return "the text ends inside a `[` or `{` that is never closed: add the matching `]` or `}`"
+    if flow and found == ",":
+        return (
+            "a value is missing before this `,`: two commas in a row, or one straight after "
+            "`[` or `{`"
+        )
+    if found in ("]", "}"):
+        return _closer_hint(found, flow, mark)
+    if flow and len(found) == 1:
+        return (
+            f"a value is expected here, but `{found}` cannot start one: write the value, or "
+            "put the text in quotes"
+        )
+    return _GENERIC
+
+
+def _closer_hint(found: str, flow: bool, mark: Mark | None) -> str:
+    """A closer where a value should be: with nothing open, or the wrong kind for what is."""
+    if not flow:
+        return _never_opened(found)
+    opener = _open_bracket(mark)
+    if opener is not None and opener[0] != ("[" if found == "]" else "{"):
+        return _wrong_closer(found, opener[0], opener[1])
+    return (
+        f"this `{found}` does not match the bracket that is open: a `[` is closed with "
+        "`]` and a `{` with `}`"
+    )
+
+
+def _open_bracket(mark: Mark | None) -> tuple[str, Mark] | None:
+    """The innermost flow bracket still open at a mark, found by reading the text before it.
+
+    Quotes and comments are skipped, and a bracket counts only where a flow collection may
+    start -- after a `:`, a `-`, a `,`, another bracket or the start of a line -- so a bracket
+    inside a plain line of dialogue is not one. `None` when nothing proves one.
+    """
+    text = _document(mark)
+    if mark is None or text is None:
+        return None
+    stack: list[int] = []
+    quote = ""
+    index = 0
+    last = ""  # the last character that is not a space or a tab, kept as the loop goes
+    end = min(mark.index, len(text))
+    while index < end:
+        char = text[index]
+        before = last
+        last = last if char in " \t" else char
+        adjacent = text[index - 1 : index] if index else ""
+        if quote:
+            if char == "\\" and quote == '"':
+                index += 1
+            elif char == quote:
+                if quote == "'" and text[index + 1 : index + 2] == "'":
+                    index += 1
+                else:
+                    quote = ""
+        elif char in "'\"" and adjacent in ("", " ", "\t", "\n", "[", "{", ","):
+            quote = char
+        elif char == "#" and adjacent in ("", " ", "\t", "\n"):
+            newline = text.find("\n", index)
+            index = len(text) if newline < 0 else newline
+        elif char in "[{" and before in ("", "\n", ":", "-", ",", "[", "{", "?"):
+            stack.append(index)
+        elif char in "]}" and stack:
+            stack.pop()
+        index += 1
+    if not stack:
+        return None
+    start = stack[-1]
+    line = text.count("\n", 0, start)
+    column = start - (text.rfind("\n", 0, start) + 1)
+    return text[start], Mark(mark.name, start, line, column, mark.buffer, mark.pointer)
+
+
+def _quote_hint(problem: str, context: str, opened: Mark | None) -> str:
+    """A quoted value that never ends, or an escape that is none."""
+    if "escape" in problem:
+        return _ESCAPE
+    quote = _character(opened)
+    if quote and "end of stream" in problem:
+        return (
+            f"the {_QUOTES[quote]} opened{_at(opened)} is never closed: "
+            f"end the value with another {quote}"
+        )
+    return _generic(context, opened)
+
+
+def _problem_hint(problem: str, context: str, opened: Mark | None) -> str:
+    """What the rest of the parser's complaints come to, and never its words."""
+    found = re.match(r"found character '(.)' that cannot start any token", problem)
+    if found is not None:
+        char = found.group(1)
+        shown = '"`"' if char == "`" else f"`{char}`"
+        return f"{shown} cannot start unquoted text. Put the whole value in quotes"
+    if problem.startswith("could not find expected ':'") and opened is not None:
+        return (
+            f"line {opened.line + 1} has text with no `:` after it. Every line is a "
+            "`key: value` pair, or a `- ` list item; quote any text that holds a `:`"
+        )
+    for start, said in _PROBLEMS:
+        if problem.startswith(start):
+            return said
+    return _generic(context, opened)
+
+
+def _generic(context: str, opened: Mark | None) -> str:
+    """The sentence that claims nothing, with the one fact the parser gave when it gave one."""
+    if opened is not None and "flow" in context:
+        brace, closer = ("[", "]") if "sequence" in context else ("{", "}")
+        return (
+            f"this is not valid YAML inside the `{brace}` opened{_at(opened)}, which is still "
+            f"open here: check that items are separated by commas, that the `{closer}` comes "
+            "where it should, and quote any text that holds a `:` or a `,`"
+        )
+    return _GENERIC
+
+
+#: What the common parser complaints come to, by how they begin.
+_PROBLEMS = (
+    (
+        "could not find expected ':'",
+        "a key needs a `:` after it. Write `key: value`, and quote any text that holds a `:`",
+    ),
+    (
+        "did not find expected key",
+        "this line is not a `key: value` pair, or starts further in or out than the lines "
+        "around it: check where it starts, and quote any earlier value that holds a `:`",
+    ),
+    (
+        "did not find expected '-' indicator",
+        "a list item starts with `- `: line this up with the items above it",
+    ),
+    (
+        "did not find expected whitespace or line break",
+        "a quoted value must be followed by a space, a comma or the end of the line",
+    ),
+)
+
+_GENERIC = (
+    "this is not valid YAML: check that every quote and bracket is closed, that each line "
+    "starts where the lines it belongs with start, and quote any text that holds a `:`"
+)
+
+_QUOTE_CLOSED = (
+    "a quoted value ends at its closing quote, and more text follows it here. To keep a quote "
+    "inside the text, double it (`'It''s'` in single quotes) or wrap the value in the other "
+    'kind of quote (`"It\'s"`)'
+)
+
+_LIST_AFTER_KEYS = (
+    "a `- ` list item follows `key: value` lines that start at the same place, and a list "
+    "cannot sit among keys. Start it further in to put it under the key it belongs to, or "
+    "write the key before it"
+)
+
+_KEY_AFTER_LIST = (
+    "a `key: value` line follows `- ` list items that start at the same place, and a key "
+    "cannot sit among list items. Start it further in to put it inside the last item, or "
+    "further out to leave the list"
+)
+
+_ESCAPE = (
+    "a backslash inside a double-quoted value starts an escape, and this one is not a valid "
+    "one. Write `\\\\` for a backslash, or put the value in single quotes"
+)
+
+_QUOTES = {'"': "double quote", "'": "single quote"}
+
+
+def _at(mark: Mark | None) -> str:
+    """` at line N, column M`, or nothing where the parser gave no mark."""
+    return "" if mark is None else f" at line {mark.line + 1}, column {mark.column + 1}"
+
+
+def _character(mark: Mark | None) -> str:
+    """The quote a mark points at, or `""` when it points at anything else."""
+    text = _document(mark)
+    if mark is None or text is None:
+        return ""
+    char = text[mark.index : mark.index + 1]
+    return char if char in _QUOTES else ""
+
+
+def _colon_hint(mark: Mark | None) -> str | None:
+    """A `: ` inside unquoted text, said with the line rewritten as it should be written.
+
+    `text: Wait: what?` is a key `text` whose value is `Wait`, followed by a second `:`
+    that YAML cannot place. The fix is to quote everything after the first colon. The
+    rewrite is shown only if the document, with it applied, reads at least past that line:
+    otherwise the colon was not the whole trouble and the answer is `None`.
+    """
+    parts = _colon_parts(mark)
+    text = _document(mark)
+    if parts is None or mark is None or text is None:
+        return None
+    key, first, start, value, flow = parts
+    quoted = "'" + value.replace("'", "''") + "'" if '"' in value else f'"{value}"'
+    lines = text.split("\n")
+    line = lines[mark.line]
+    lines[mark.line] = line[:start] + quoted + line[start + len(value) :]
+    if not _reads_past("\n".join(lines), mark.line):
+        return None
+    # A rewrite too long to show whole is not shown; what is quoted is still said.
+    example = f": {key}: {quoted}" if len(key) + len(quoted) <= _ECHO_LIMIT else ""
+    if flow and len(first.split()) > 1:
+        # `{reference: bob pose: x}`: a `,` missing before `pose:` reads just as well.
+        return (
+            f"a `,` may be missing before `{_echo(first.split()[-1])}:`, or the text holds a "
+            f"colon and needs quotes. Add the comma, or put the whole value in quotes{example}"
+        )
+    return (
+        "a `:` followed by a space ends a key, so it cannot be part of unquoted text. "
+        f"Put the whole value in quotes{example}"
+    )
+
+
+def _colon_parts(mark: Mark | None) -> tuple[str, str, int, str, bool] | None:
+    """The key, the text before the stray colon, where the value starts, the value, if in flow.
+
+    In a flow collection the value starts after the nearest `key: ` before the colon and runs
+    to the next `,` or closer; in a block it is the rest of the line after the key. `None`
+    when the line holds no plain `key: value` before the colon, or the value is itself a
+    piece of a mapping that quoting would swallow.
+    """
+    text = _document(mark)
+    if mark is None or text is None:
+        return None
+    lines = text.split("\n")
+    if mark.line >= len(lines):
+        return None
+    line = lines[mark.line]
+    before = line[: mark.column]
+    cut = max(before.rfind(", "), before.rfind("{"), before.rfind("["))
+    head = before[cut + 1 :].lstrip() if cut >= 0 else before.lstrip()
+    after = line[mark.column + 1 :]
+    tail = re.split(r"[,}\]]", after, maxsplit=1)[0] if cut >= 0 else after
+    tail = re.split(r"\s#", tail, maxsplit=1)[0].rstrip()
+    key, separator, first = head.removeprefix("- ").lstrip().partition(": ")
+    if not separator or not key or not first or first[:1] in "'\"[{&!|>#*":
+        return None
+    start = mark.column - len(first)
+    value = line[start : mark.column + 1 + len(tail)]
+    if _holds_a_mapping(value):
+        return None
+    return key, first, start, value, cut >= 0
+
+
+def _holds_a_mapping(value: str) -> bool:
+    """Whether a value reads as part of a mapping, not as text.
+
+    A closer with no opener, or another `key:` after a comma: quoting that would swallow the
+    structure around it.
+    """
+    return (
+        value.count("]") > value.count("[")
+        or value.count("}") > value.count("{")
+        or re.search(r",\s+[^\s:,]+:(\s|$)", value) is not None
+    )
+
+
+def _reads_past(text: str, line: int) -> bool:
+    """Whether a document reads without error, or fails only on a later line than `line`."""
+    try:
+        load(text)
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        return mark is not None and mark.line > line
+    return True
+
+
 def _indentation_hint(error: yaml.YAMLError) -> str | None:
-    r"""Where a line belongs, when the parser stopped at it and it lines up with nothing above.
+    r"""Where a line belongs, when the parser stopped at it and no open block above matches.
 
     A line indented a space too far or too short is the syntax error people make most by
     hand -- deleting the `#` of a commented line and leaving its space, say -- and PyYAML
@@ -820,6 +1264,8 @@ def _indentation_hint(error: yaml.YAMLError) -> str | None:
         return None
     here = lines[mark.line]
     indent = len(here) - len(here.lstrip(" "))
+    if mark.column != indent:
+        return None  # the fault is in the line, not at where it starts
     item = _is_item(here)
     # Each open block: how far in it is, whether it is a list item, and its line.
     levels: list[tuple[int, bool, int]] = []
@@ -846,9 +1292,9 @@ def _indentation_hint(error: yaml.YAMLError) -> str | None:
     level, _, number = min(alike, key=lambda entry: abs(entry[0] - indent))
     where = "do not indent it" if level == 0 else f"indent it {level} {_spaces(level)}"
     return (
-        f"line {mark.line + 1} is indented {indent} {_spaces(indent)}, which lines up with no "
-        "line above it. YAML reads what belongs with what from indentation alone: if it goes "
-        f"with line {number}, {where}"
+        f"line {mark.line + 1} is indented {indent} {_spaces(indent)}, which matches none of the "
+        "blocks that are still open above it. YAML reads what belongs with what from "
+        f"indentation alone: if it goes with line {number}, {where}"
     )
 
 

@@ -110,7 +110,67 @@ ROWS: dict[str, tuple[Mistake, bool]] = {
     ),
     "colon-in-unquoted-text": (
         Mistake(_doc(say="{by: alice, text: Wait: what?}"), "syntax", 6, 0, ("quote",)),
-        False,
+        True,
+    ),
+    "colon-in-unquoted-block-text": (
+        Mistake(
+            _doc().replace(
+                "{by: alice, text: Hello}", "\n      by: alice\n      text: Wait: what?"
+            ),
+            "syntax",
+            8,
+            0,
+            ('text: "wait: what?"',),
+        ),
+        True,
+    ),
+    "apostrophe-in-single-quoted-text": (
+        Mistake(
+            _doc().replace(
+                "{by: alice, text: Hello}", "\n      by: alice\n      text: 'It's fine'"
+            ),
+            "syntax",
+            0,
+            0,
+            ("closing quote", "''", "other kind of quote"),
+        ),
+        True,
+    ),
+    "quotes-inside-double-quoted-text": (
+        Mistake(
+            _doc().replace(
+                "{by: alice, text: Hello}", '\n      by: alice\n      text: "He said "no" twice"'
+            ),
+            "syntax",
+            0,
+            0,
+            ("closing quote", "other kind of quote"),
+        ),
+        True,
+    ),
+    "apostrophe-in-inline-single-quoted-text": (
+        Mistake(
+            _doc(say="{by: alice, text: 'It's fine'}"),
+            "syntax",
+            6,
+            0,
+            ("closing quote", "''", "other kind of quote"),
+        ),
+        True,
+    ),
+    "quotes-inside-inline-double-quoted-text": (
+        Mistake(
+            _doc(say='{by: alice, text: "He said "no" twice"}'),
+            "syntax",
+            6,
+            0,
+            ("closing quote", "other kind of quote"),
+        ),
+        True,
+    ),
+    "unclosed-flow-mapping": (
+        Mistake(_doc(say="{by: alice, text: Hi"), "syntax", 6, 0, ("never closed", "}")),
+        True,
     ),
     "shot-closeup": (
         Mistake(

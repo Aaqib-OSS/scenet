@@ -1437,7 +1437,7 @@ script:
 | Keys | None: it is about the whole document, not about one key |
 | Since | 0.3 |
 
-**Why it happens.** The file could not be parsed at all, so nothing further could be checked. Usually an unclosed bracket or quote, or a line indented inconsistently with the ones around it -- and a line that lines up with no line above it is said to be, with how far in the line it likely goes with is. A tab where YAML expects a space -- it never accepts one in indentation -- is said to be one, and so is a key that is a list or a mapping rather than a name. A comic script's front matter is YAML too, and is read the same way.
+**Why it happens.** The file could not be parsed at all, so nothing further could be checked. Usually an unclosed bracket or quote, or a line indented inconsistently with the ones around it -- and a line that matches none of the blocks still open above it is said to be, with how far in the line it likely goes with is. A tab where YAML expects a space -- it never accepts one in indentation -- is said to be one, and so is a key that is a list or a mapping rather than a name. A comic script's front matter is YAML too, and is read the same way.
 
 **How to fix it.** Fix the reported position; YAML errors cascade, so re-check after each fix.
 
@@ -1455,14 +1455,7 @@ staging: [alice left_of bob
 `scenet check syntax.panel.yaml` says:
 
 ```text
-syntax.panel.yaml:3:28: syntax: invalid YAML: while parsing a flow sequence
-  in "<unicode string>", line 3, column 10:
-    staging: [alice left_of bob
-             ^
-expected ',' or ']', but got '<stream end>'
-  in "<unicode string>", line 4, column 1:
-    
-    ^
+syntax.panel.yaml:3:28: syntax: invalid YAML: the `[` opened at line 3, column 10 is never closed: add the matching `]`
 ```
 
 Fixed:

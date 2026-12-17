@@ -6,6 +6,9 @@ been asked not to (yaml/pyyaml#41, still open). For a language that rejects ever
 silently losing a known one -- a whole panel, a cast member -- is the worst failure.
 """
 
+import gc
+import re
+import time
 from pathlib import Path
 
 import pytest
@@ -13,7 +16,7 @@ import yaml
 
 from scenet.assets.contract import load_puppet
 from scenet.errors import AssetError
-from scenet.safe_yaml import DuplicateKeyError, load
+from scenet.safe_yaml import DuplicateKeyError, describe, load
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -128,3 +131,279 @@ class TestNestingTooDeep:
         for _ in range(49):
             expected = [expected]
         assert load("a: " + "[" * 50 + "]" * 50) == {"a": expected}
+
+
+#: What a YAML syntax error must never say: the parser's own words, a Python repr (#368).
+_PARSER_WORDS = (
+    "<unicode string>",
+    "while parsing",
+    "while scanning",
+    "Extra inputs",
+    "expected <",
+    "but found",
+    "but got",
+    "mapping values are not allowed",
+    "'<",
+    "ScannerError",
+    "ParserError",
+)
+
+_HEAD = "panel: {size: [420, 560]}\ncast:\n  alice: {reference: alice}\n"
+
+#: name -> (text, what the message must say, case-folded)
+_BROKEN: dict[str, tuple[str, tuple[str, ...]]] = {
+    "colon-in-block-text": (
+        _HEAD + "script:\n  - say:\n      by: alice\n      text: Wait: what?\n",
+        ('text: "wait: what?"', "quote"),
+    ),
+    "colon-in-flow-text": (
+        _HEAD + "script:\n  - say: {by: alice, text: Wait: what?}\n",
+        ('text: "wait: what?"', "quote"),
+    ),
+    "unclosed-brace": (
+        _HEAD + "script:\n  - say: {by: alice, text: Hi\n",
+        ("{", "line 5", "never closed", "}"),
+    ),
+    "unclosed-bracket": (
+        "panel: {size: [420, 560]}\nstaging: [alice left_of bob\n",
+        ("[", "line 2", "never closed", "]"),
+    ),
+    "unclosed-quote": (
+        _HEAD + 'script:\n  - say: {by: alice, text: "Hi}\n',
+        ("quote", "line 5", "never closed"),
+    ),
+    "bad-indentation": (
+        "cast:\n  a: {x: 1}\n   b: {x: 2}\n",
+        ("indent it 2 spaces",),
+    ),
+    "alias": (_HEAD + "script:\n  - say: {by: alice, text: *told* you}\n", ("quote",)),
+    "stray-character": ("panel: {size: [1, 1]}\ncast: @alice\n", ("@", "quote")),
+    "a-tab": ("panel:\n\tsize: [1, 1]\n", ("tab", "spaces")),
+}
+
+
+_QUOTE = "closing quote"
+_GENERIC = "not valid YAML"
+_CLOSED_EARLY = ("matches none of the", "list item", "never opened", "Separate items")
+_NOT_A_QUOTE = ("closing quote",)
+
+#: text -> what its message must say, and must not say. Each branch of the mapping has its own
+#: rows, and so do the inputs next to it that look alike but are another mistake (#368).
+_COMPLAINTS: list[tuple[str, tuple[str, ...], tuple[str, ...]]] = [
+    # A quote that closed early: the character before the stray text is a quote.
+    ("text: 'It's fine'\n", (_QUOTE, "''"), _CLOSED_EARLY),
+    ('text: "He said "no" twice"\n', (_QUOTE,), _CLOSED_EARLY),
+    ("script:\n  - say: {by: alice, text: 'It's fine'}\n", (_QUOTE, "''"), _CLOSED_EARLY),
+    ('script:\n  - say: {by: alice, text: "He said "no" twice"}\n', (_QUOTE,), _CLOSED_EARLY),
+    ("a: 'x' y\n", (_QUOTE,), _CLOSED_EARLY),
+    ('a: "x" y\n', (_QUOTE,), _CLOSED_EARLY),
+    ("a: 'x' 'y'\n", (_QUOTE,), _CLOSED_EARLY),
+    ("a: 'x'y\n", (_QUOTE,), _CLOSED_EARLY),
+    ("a: 'it''s' x\n", (_QUOTE,), _CLOSED_EARLY),
+    ("a: [a, 'b' c]\n", (_QUOTE,), _CLOSED_EARLY),
+    ('a: [a, "b" c]\n', (_QUOTE,), _CLOSED_EARLY),
+    ("a: {b: 'c' d}\n", (_QUOTE,), _CLOSED_EARLY),
+    # Text after a finished bracket: no quote is anywhere, so no quote is blamed.
+    ("staging: [a, b] extra\n", ("more text follows the `]`",), _NOT_A_QUOTE),
+    ("a: [b c] d\n", ("more text follows the `]`",), _NOT_A_QUOTE),
+    ("a: {b: 1} c\n", ("more text follows the `}`",), _NOT_A_QUOTE),
+    ("a: {b: 1} c: 2\n", ("more text follows the `}`",), _NOT_A_QUOTE),
+    ("a: [[1] 2]\n", ("more text follows the `]`",), _NOT_A_QUOTE),
+    ("a: [{b: 1} 2]\n", ("more text follows the `}`",), _NOT_A_QUOTE),
+    ("a: {b: [1] d}\n", ("more text follows the `]`",), _NOT_A_QUOTE),
+    # Text after something that is not a quote or a bracket: the generic sentence.
+    ("a: 1\n|\n", (_GENERIC,), (*_NOT_A_QUOTE, "more text follows")),
+    # A closer with nothing open.
+    ("a: [1]]\n", ("never opened",), ("list items", "`key: value`")),
+    ("staging: [a, b, ]]\n", ("never opened",), ("list items", "`key: value`")),
+    ("text: x\n]\n", ("never opened",), ("list items", "`key: value`")),
+    ("a: {}}\n", ("`}`", "never opened"), ("list items",)),
+    ("a: }\n", ("`}`", "never opened"), ("list items",)),
+    ("text: ]\n", ("`]`", "never opened"), ("never closed",)),
+    # Two kinds of block at one line-up.
+    ("- a\n- b\nc: d\n", ("`key: value` line follows",), ("never opened", "closing quote")),
+    ("script:\n  - a\n  b: 1\n", ("`key: value` line follows",), ("never opened",)),
+    ("a:\n  - b\n  c: d\n", ("`key: value` line follows",), ("never opened",)),
+    ("a: b\n- c\n", ("`- ` list item follows",), ("never opened",)),
+    ("a: 1\n- b\n", ("`- ` list item follows",), ("never opened",)),
+    ("- a: 1\n  - b\n", ("`- ` list item follows",), ("never opened",)),
+    ("a: b\n: c\n", (_GENERIC,), ("list item", "never opened")),
+    # The wrong closer for the bracket that is open.
+    ("a: [1, 2}\n", ("`}`", "`[`", "line 1, column 4", "`]`"), ("never opened",)),
+    ("a: {b: [1}\n", ("`}`", "`[`", "line 1, column 8"), ("never opened",)),
+    ("a: {b: [1, 2}}\n", ("`}`", "`[`", "line 1, column 8"), ("never opened",)),
+    ("a: [b, }\n", ("`}`", "`[`", "`]`", "line 1, column 4"), ("never opened",)),
+    ("a: {b: ]}\n", ("`]`", "`{`", "`}`", "line 1, column 4"), ("never opened",)),
+    ("a: {b: [c, d}]\n", ("`}`", "`[`"), ("never opened",)),
+    # A value missing, and a bracket never closed.
+    ("staging: [a, , b]\n", ("two commas",), ("never closed", "cut short")),
+    ("a: {b: 1,, c: 2}\n", ("two commas",), ("never closed",)),
+    ("a: [,]\n", ("two commas",), ("never closed",)),
+    ("a: {,}\n", ("two commas",), ("never closed",)),
+    ("a: [b, :]\n", ("a value is expected", "`:`"), ("two commas", "never closed")),
+    ("a: {: 1}\n", ("a value is expected", "`:`"), ("two commas",)),
+    ("a: [- b]\n", ("a value is expected", "`-`"), ("two commas",)),
+    ("a: [\n", ("never closed",), ("opened at",)),
+    ("a: {\n", ("never closed",), ()),
+    ("cast: {ALICE: [\n", ("never closed",), ()),
+    ("a: [b\n", ("`[`", "line 1, column 4", "never closed"), ()),
+    ("a: {b\n", ("`{`", "line 1, column 4", "never closed"), ()),
+    ("a: [1, 2\nb: 3\n", ("`[`", "line 1, column 4"), ("Put the whole value",)),
+    ("a: {b: 1\nc: 2\n", ("`{`", "line 1, column 4"), ("Put the whole value",)),
+    # A colon inside text, with a rewrite that parses.
+    ("text: Wait: what?\n", ('text: "Wait: what?"',), ("never closed",)),
+    ("a: {b: c: d}\n", ('b: "c: d"',), ()),
+    ("a: [a: b: c]\n", ('a: "b: c"',), ()),
+    # A colon that no rewrite would mend: the generic sentence.
+    ("a: b\n  c: d\n", (_GENERIC,), ("Put the whole value",)),
+    ("a:\n  - b\n    c: d\n", (_GENERIC,), ("Put the whole value",)),
+    # Quotes, escapes, stray characters.
+    ("a: 'x\n", ("single quote", "never closed", "line 1, column 4"), ()),
+    ('a: "x\n', ("double quote", "never closed"), ()),
+    ('a: "\\q"\n', ("backslash",), ()),
+    ("cast: `a`\n", ('"`"', "quotes"), ("```",)),
+    ("cast: @a\n", ("`@`",), ()),
+    ("a: b\n@c\n", ("`@`",), ()),
+    ("a: %b\n", ("`%`",), ()),
+    # The first child of a nested block starts its line: no indentation is blamed.
+    ("cast:\n  alice: 'It's'\n", (_QUOTE,), ("indented", *_CLOSED_EARLY)),
+    (
+        "script:\n  - say:\n      text: 'It's fine'\n      by: alice\n",
+        (_QUOTE,),
+        ("indented", *_CLOSED_EARLY),
+    ),
+    ("cast:\n  alice: [a, b] extra\n", ("more text follows the `]`",), ("indented",)),
+    ("panel:\n  size: [1, 2]]\n", ("never opened",), ("indented", "list items")),
+    ("cast:\n  alice: {x: 1}}\n", ("never opened",), ("indented", "list items")),
+    # A line that does start further in or out than the blocks that are still open.
+    ("a:\n  b: 1\n  c: 2\n d: 3\n", ("line 4 is indented 1 space", "none of the blocks"), ()),
+    # A deleted opener: the whole mapping is not a value to quote.
+    ("script:\n  - say: by: bob, text: hi}\n", (_GENERIC,), ("Put the whole value",)),
+    ("a: b: c, d: e]\n", (_GENERIC,), ("Put the whole value",)),
+    # A word, then `key:` inside braces: a missing comma or a colon in text; both are said.
+    (
+        "a: {reference: bob pose: x}\n",
+        ("`,` may be missing before `pose:`", "needs quotes", 'reference: "bob pose: x"'),
+        ("never closed",),
+    ),
+    (
+        'a: {text: "Hi." prefer: top}\n',
+        ("`,` may be missing before `prefer:`",),
+        ("double it", "''", "closing quote"),
+    ),
+    ('text: "Hi." prefer: top\n', ("`prefer: top`",), ("double it", "''")),
+    # `word:` after a quote that is an apostrophe or an inner quote, not one that closed well.
+    ('text: "Read "Chapter: One" now"\n', (_QUOTE, "other kind of quote"), ("own line", "`,`")),
+    ("text: 'l'homme: oui'\n", (_QUOTE, "''"), ("own line", "`,`")),
+    ('a: {text: "Read "Chapter: One" now"}\n', (_QUOTE,), ("own line", "may be missing")),
+    ("a: {text: 'l'homme: oui'}\n", (_QUOTE, "''"), ("own line", "may be missing")),
+    # A missing comma, or a line of its own, between two QUOTED values: the quote is fine.
+    (
+        'a: {by: "1984" text: "Big Brother is watching."}\n',
+        ("`,` may be missing before `text:`",),
+        ("double it", "''"),
+    ),
+    ('text: "Hi." prefer: "top"\n', ("line of its own",), ("double it", "''")),
+    ('text: "Hi." tone: "loud"\n', ("line of its own",), ("double it", "''")),
+    ("text: 'Hi.' prefer: top  # don't\n", ("line of its own",), ("double it", "''")),
+    ("text: 'It's: fine'\n", (_QUOTE, "''"), ("line of its own",)),
+    # A line with no key.
+    ("a: b\nc\n", ("`key: value`", "line 2"), ()),
+    ("a: b\nc d\n", ("`key: value`", "line 2"), ()),
+]
+
+
+def _said(text: str) -> str:
+    with pytest.raises(yaml.YAMLError) as caught:
+        load(text)
+    return describe(caught.value)
+
+
+class TestSyntaxErrorsInScenetsWords:
+    @pytest.mark.parametrize("name", list(_BROKEN))
+    def test_it_says_what_to_write(self, name: str) -> None:
+        text, says = _BROKEN[name]
+        message = _said(text).casefold()
+        for word in says:
+            assert word in message, (word, message)
+
+    @pytest.mark.parametrize("name", list(_BROKEN))
+    def test_it_carries_no_parser_wording(self, name: str) -> None:
+        message = _said(_BROKEN[name][0])
+        assert [word for word in _PARSER_WORDS if word in message] == []
+
+    @pytest.mark.parametrize(
+        ("text", "says", "never"),
+        [(row[0], row[1], row[2]) for row in _COMPLAINTS],
+        ids=[
+            f"{n:02}-{re.sub(r'\W+', '-', row[0]).strip('-')}" for n, row in enumerate(_COMPLAINTS)
+        ],
+    )
+    def test_every_other_parser_complaint_says_what_it_is(
+        self, text: str, says: tuple[str, ...], never: tuple[str, ...]
+    ) -> None:
+        message = _said(text)
+        assert [word for word in _PARSER_WORDS if word in message] == [], message
+        for word in says:
+            assert word in message, (word, message)
+        for word in never:
+            assert word not in message, (word, message)
+
+    def test_a_trailing_comment_stays_out_of_the_quotes(self) -> None:
+        assert 'text: "Wait: what?"' in _said("text: Wait: what? # note\n")
+        assert "note" not in _said("text: Wait: what? # note\n")
+
+
+class TestTimeOnUntrustedText:
+    """A message is made in time linear in the document, which may be 8 MiB of anything.
+
+    The garbage collector makes a run that allocates much superlinear in the heap it finds,
+    and a busy machine adds noise: so each run is timed with the collector off, the two sizes
+    are far apart (a linear scan takes 32 times as long on 32 times the text, a quadratic
+    one 1,024 times), and the bound sits well clear of both.
+    """
+
+    @staticmethod
+    def _seconds(kind: str, size: int) -> float:
+        line = '  k{}: {{by: alice, text: "Hello there", prefer: top_left}}\n'
+        count = size // len(line.format(0))
+        text = "cast:\n" + "".join(line.format(index) for index in range(count)) + kind
+        with pytest.raises(yaml.YAMLError) as caught:
+            load(text)
+        best = float("inf")
+        gc.collect()
+        gc.disable()
+        try:
+            for _ in range(3):
+                start = time.perf_counter()
+                describe(caught.value)
+                best = min(best, time.perf_counter() - start)
+        finally:
+            gc.enable()
+        return best
+
+    @pytest.mark.parametrize("tail", ["z: [b, }\n", "z: [1]]\n", "text: Wait: what?\n"])
+    def test_describing_scales_linearly(self, tail: str) -> None:
+        small, large = self._seconds(tail, 32_000), self._seconds(tail, 1_000_000)
+        assert large < 300 * max(small, 0.005), (small, large)
+        assert large < 5, large
+
+
+class TestAMessageEchoesLittle:
+    @pytest.mark.parametrize(
+        ("text", "cut"),
+        [
+            ("a: {text: " + "x" * 2_000_000 + ": y}\n", False),
+            ("text: " + "x" * 2_000_000 + ": y\n", False),
+            ('text: "Hi." prefer: ' + "t" * 2_000_000 + "\n", True),
+            ('text: "Hi." ' + "p" * 2_000_000 + ": top\n", True),
+            ('a: {text: "ok" ' + "k" * 2_000_000 + ": top}\n", True),
+            ('text: "Hi." ' + "é" * 2_000_000 + ": top\n", True),
+            ("a: {reference: " + "bob " * 500_000 + "pose: x}\n", False),
+        ],
+    )
+    def test_a_long_value_is_not_repeated_in_full(self, text: str, cut: bool) -> None:
+        message = _said(text)
+        assert len(message) < 800, len(message)
+        message.encode("utf-8")
+        assert ("..." in message) is cut, message
