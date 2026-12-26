@@ -35,7 +35,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 from scenet.emit.svg import fmt
-from scenet.errors import RenderError
+from scenet.errors import MalformedAssetError, RenderError
 from scenet.solve.text import FontMetrics
 
 #: `fsType`'s usage permissions, bits 0 to 3 (OpenType, `OS/2`): 0 is installable.
@@ -257,16 +257,28 @@ def pdf_font(metrics: FontMetrics, characters: Iterable[str]) -> PdfFont:
     return _pdf_font(metrics, tuple(sorted(set(characters))))
 
 
+#: What print says of a face it cannot embed, where the same letters can still be drawn.
+IN_OUTLINES = "build without --live-text to letter it in outlines"
+
+
 @functools.lru_cache(maxsize=64)
 def _pdf_font(metrics: FontMetrics, characters: tuple[str, ...]) -> PdfFont:
     try:
         return _embedded(metrics, characters)
+    except MalformedAssetError as exc:
+        # A letter refused by itself is refused in outlines too. What only print counts,
+        # `.notdef` and every letter of the document together, is not.
+        found = metrics.unbounded("".join(characters))
+        advice = "" if found and found[0] else f"; {IN_OUTLINES}"
+        raise RenderError(
+            f"{metrics.path.as_posix()} cannot be embedded in print: {exc.detail}{advice}"
+        ) from exc
     # A face the compile measured can still be damaged where only print reads it, and the
     # bytes came from whoever wrote the document: whatever fontTools raises, it is that.
     except Exception as exc:
         raise RenderError(
             f"{metrics.path.as_posix()} cannot be embedded in print: it is a damaged font; "
-            "build without --live-text to letter it in outlines"
+            f"{IN_OUTLINES}"
         ) from exc
 
 
