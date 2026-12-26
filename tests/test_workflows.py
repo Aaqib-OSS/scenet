@@ -8,14 +8,20 @@ pinned to a commit rather than to a tag somebody can move.
 """
 
 import importlib.util
+import os
 import re
 import runpy
+import shutil
+import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
+
+from tests.test_agent_guard import find_bash
 
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 
@@ -34,7 +40,7 @@ def test_every_action_is_pinned_to_a_commit(path: Path):
     """A tag can be re-pointed at different code by whoever controls the repository."""
     text = path.read_text(encoding="utf-8")
     for use in re.findall(r"^\s*-?\s*uses:\s*(\S+)", text, re.MULTILINE):
-        if use.startswith("./"):
+        if use.startswith("$/"):
             continue
         assert re.search(r"@[0-9a-f]{40}$", use), f"{path.name}: {use} is not pinned to a SHA"
 
@@ -120,7 +126,7 @@ class TestReleaseWorkflowCallsIt:
 
     def test_it_calls_the_reusable_workflow_with_the_tag(self, release: dict[Any, Any]):
         job = release["jobs"]["registry"]
-        assert job["uses"] == "./.github/workflows/registry.yml"
+        assert job["uses"] == "$/.github/workflows/registry.yml"
         assert job["with"]["tag"] == "${{ github.ref_name }}"
 
     def test_the_credential_is_granted_to_that_job_only(self, release: dict[Any, Any]):
@@ -284,6 +290,243 @@ def test_no_pull_request_holds_a_publishing_credential(path: Path):
         assert isinstance(grant, dict), f"{path.name}: permissions must be listed one by one"
         for scope, level in grant.items():
             assert scope not in PUBLISHING or level != "write", f"{path.name}: {scope}: write"
+
+
+def _tag_check() -> str:
+    (step,) = (
+        step
+        for step in _load("release.yml")["jobs"]["verify"]["steps"]
+        if step.get("name") == "Tag must be on main"
+    )
+    return step["run"]
+
+
+class TestOnlyACommitOnMainIsReleased:
+    """A tag on a release branch, a pull request's head or a local commit releases nothing.
+
+    The check is read from the tagged commit, like the rest of `release.yml`, so it stops a
+    mistake and not a commit that removes it: the approval on the `pypi` environment does that.
+    """
+
+    def test_it_runs_first_with_the_history_it_needs(self):
+        steps = _load("release.yml")["jobs"]["verify"]["steps"]
+        checkout, check = steps[0], steps[1]
+        assert checkout["uses"].startswith("actions/checkout@")
+        # The default is one commit, from which no ancestor can be told apart.
+        assert checkout["with"] == {"fetch-depth": 0, "persist-credentials": False}
+        assert check["name"] == "Tag must be on main"
+
+    def test_it_can_neither_be_skipped_nor_ignored(self):
+        job = _load("release.yml")["jobs"]["verify"]
+        for scope in (job, job["steps"][1]):
+            assert "if" not in scope
+            assert "continue-on-error" not in scope
+
+    def test_nothing_is_built_or_published_without_it(self):
+        jobs = _load("release.yml")["jobs"]
+
+        def waits_for_verify(name: str) -> bool:
+            needs = jobs[name].get("needs", [])
+            needs = [needs] if isinstance(needs, str) else needs
+            condition = jobs[name].get("if", "")
+            if "always()" in condition:
+                # A skipped need does not stop such a job: its condition has to.
+                needs = [n for n in needs if f"needs.{n}.result == 'success'" in condition]
+            return "verify" in needs or any(waits_for_verify(need) for need in needs)
+
+        assert [name for name in jobs if name != "verify" and not waits_for_verify(name)] == []
+
+
+@pytest.mark.skipif(
+    find_bash() is None or shutil.which("git") is None, reason="needs git and a bash to run"
+)
+class TestWhatTheTagCheckRefuses:
+    """The step's own script, in a clone shaped as the job's checkout. No tag is pushed."""
+
+    @staticmethod
+    def _git(root: Path, *args: str) -> str:
+        git = shutil.which("git")
+        assert git is not None
+        # No user or system configuration: no signing, no hooks, no default branch of theirs.
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        identity = ("-c", "user.name=Scenet contributors", "-c", "user.email=ci@example.invalid")
+        return subprocess.run(  # noqa: S603 -- git, found on the path, in a temporary repository
+            [git, *identity, *args], cwd=root, env=env, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    @pytest.fixture
+    def remote(self, tmp_path: Path) -> dict[str, str]:
+        """`main` with two commits, and a branch leaving the first with one of its own."""
+        root = tmp_path / "remote"
+        root.mkdir()
+        self._git(root, "init", "--quiet", "--initial-branch=main")
+        commits = {"url": root.as_uri()}
+        for name, start in (("behind", None), ("tip", None), ("off main", "behind")):
+            if start:
+                self._git(root, "switch", "--quiet", "--create", "release", commits[start])
+            self._git(root, "commit", "--quiet", "--allow-empty", "--message", name)
+            commits[name] = self._git(root, "rev-parse", "HEAD")
+        return commits
+
+    def _clone(self, tmp_path: Path, remote: dict[str, str], *options: str) -> Path:
+        self._git(tmp_path, "clone", "--quiet", *options, remote["url"], "clone")
+        return tmp_path / "clone"
+
+    def _refused(self, clone: Path, sha: str) -> bool:
+        bash = find_bash()
+        assert bash is not None
+        env = {**os.environ, "GITHUB_SHA": sha, "GITHUB_REF_NAME": "v9.9.9"}
+        done = subprocess.run(  # noqa: S603 -- the workflow's own script, in a temporary clone
+            [str(bash), "-e", "-c", _tag_check()],
+            cwd=clone,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode in (0, 1), done.stderr
+        assert ("::error::" in done.stdout) == bool(done.returncode), done.stdout
+        return bool(done.returncode)
+
+    @pytest.mark.parametrize("commit", ["tip", "behind"])
+    def test_a_commit_of_main_is_accepted(
+        self, tmp_path: Path, remote: dict[str, str], commit: str
+    ):
+        assert not self._refused(self._clone(tmp_path, remote), remote[commit])
+
+    def test_a_commit_off_main_is_refused(self, tmp_path: Path, remote: dict[str, str]):
+        assert self._refused(self._clone(tmp_path, remote), remote["off main"])
+
+    def test_an_annotated_tag_is_read_as_its_commit(self, tmp_path: Path, remote: dict[str, str]):
+        clone = self._clone(tmp_path, remote)
+        for name, commit in (("on", "behind"), ("off", "off main")):
+            self._git(clone, "tag", "--annotate", "--message", name, name, remote[commit])
+        assert not self._refused(clone, self._git(clone, "rev-parse", "on"))
+        assert self._refused(clone, self._git(clone, "rev-parse", "off"))
+
+    def test_a_tag_named_like_the_branch_does_not_stand_for_it(
+        self, tmp_path: Path, remote: dict[str, str]
+    ):
+        """Git reads `origin/main` as a tag of that name before the remote's branch."""
+        clone = self._clone(tmp_path, remote)
+        self._git(clone, "tag", "origin/main", remote["off main"])
+        assert self._refused(clone, remote["off main"])
+
+    def test_it_refuses_when_main_was_not_fetched(self, tmp_path: Path, remote: dict[str, str]):
+        clone = self._clone(tmp_path, remote)
+        self._git(clone, "update-ref", "-d", "refs/remotes/origin/main")
+        assert self._refused(clone, remote["tip"])
+
+    def test_it_refuses_what_a_shallow_checkout_cannot_tell(
+        self, tmp_path: Path, remote: dict[str, str]
+    ):
+        clone = self._clone(tmp_path, remote, "--depth=1", "--no-single-branch")
+        assert self._refused(clone, remote["behind"])
+
+
+class TestZizmorAuditsEveryWorkflow:
+    """zizmor reads the workflows for what gets a repository taken over (#399)."""
+
+    COMMAND = "uv run zizmor --offline --strict-collection .github/workflows"
+
+    @pytest.fixture(scope="class")
+    @classmethod
+    def step(cls) -> dict[str, Any]:
+        steps = _load("ci.yml")["jobs"]["check"]["steps"]
+        (step,) = (s for s in steps if "zizmor" in str(s.get("run", "")))
+        return step
+
+    def test_it_reads_every_workflow_offline(self, step: dict[str, Any]):
+        """Offline, so that a red run comes from this tree and not from what a server says."""
+        assert step["run"] == self.COMMAND
+
+    def test_a_required_check_runs_it_and_cannot_tolerate_a_finding(self, step: dict[str, Any]):
+        assert step["if"] == "matrix.python == '3.14'"
+        assert "continue-on-error" not in step
+        job = _load("ci.yml")["jobs"]["check"]
+        assert "continue-on-error" not in job
+        assert job.get("if", NOT_ON_PUSH) == NOT_ON_PUSH
+
+    @staticmethod
+    def _audit(tmp_path: Path, workflow: str) -> int:
+        """The command of the CI step, on a folder holding this one workflow."""
+        zizmor = shutil.which("zizmor", path=str(Path(sys.executable).parent))
+        assert zizmor is not None, "uv sync --all-groups installs zizmor beside the interpreter"
+        folder = tmp_path / ".github" / "workflows"
+        folder.mkdir(parents=True)
+        (folder / "one.yml").write_text(workflow, encoding="utf-8")
+        flags = TestZizmorAuditsEveryWorkflow.COMMAND.split()[3:-1]
+        return subprocess.run(  # noqa: S603 -- the locked zizmor, on a temporary folder
+            [zizmor, *flags, str(folder)], capture_output=True, check=False
+        ).returncode
+
+    READABLE = "on: push\npermissions: {}\njobs:\n  a:\n    name: a\n    runs-on: x\n"
+    STEPS = "    steps:\n      - run: echo\n"
+
+    def test_it_passes_a_workflow_it_can_read(self, tmp_path: Path):
+        assert self._audit(tmp_path, self.READABLE + self.STEPS) == 0
+
+    @pytest.mark.parametrize(
+        "workflow",
+        [
+            READABLE.replace("on: push", "on: nosuchevent") + STEPS,
+            READABLE.replace("permissions: {}", "permissions: {contents: admin}") + STEPS,
+            READABLE + "    timeout-minutes: [5]\n" + STEPS,
+            "on: push\njobs: [\n",
+        ],
+        ids=["unknown event", "unknown permission", "list for a number", "broken YAML"],
+    )
+    def test_a_workflow_it_cannot_read_fails_it(self, tmp_path: Path, workflow: str):
+        """Without `--strict-collection` it warns, skips the file and exits 0."""
+        assert self._audit(tmp_path, workflow) != 0
+
+    def test_it_is_locked_like_the_other_tools(self):
+        root = WORKFLOWS.parents[1]
+        pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        assert any(r.startswith("zizmor") for r in pyproject["dependency-groups"]["dev"])
+        assert 'name = "zizmor"' in (root / "uv.lock").read_text(encoding="utf-8")
+
+    def test_every_ignored_finding_says_why_beside_it(self):
+        ignored = [
+            (path.name, line)
+            for path in sorted(WORKFLOWS.glob("*.yml"))
+            for line in path.read_text(encoding="utf-8").splitlines()
+            if "zizmor:" in line
+        ]
+        for name, line in ignored:
+            found = re.search(r"# zizmor: ignore\[[a-z-]+\] (.+)$", line)
+            assert found, f"{name}: {line.strip()}"
+            assert len(found[1].split()) >= 4, f"{name}: no reason in {line.strip()}"
+
+    def test_no_file_switches_a_rule_off_out_of_sight(self):
+        """A configuration file would ignore findings far from the lines they are about."""
+        root = WORKFLOWS.parents[1]
+        for folder in (root, root / ".github"):
+            assert not [*folder.glob("zizmor.y*ml"), *folder.glob(".zizmor.y*ml")]
+
+
+#: A command that fetches a tool before running it, at the start of a command of a script.
+FETCHES = re.compile(r"(?:^|[;&|]\s*|\bxvfb-run(?: -a)? )(npx|uvx|uv pip install|pip install)\b")
+
+
+@pytest.mark.parametrize("path", sorted(WORKFLOWS.glob("*.yml")), ids=lambda p: p.name)
+def test_no_workflow_runs_a_tool_of_whatever_release_is_newest(path: Path):
+    """What builds or checks what is published is locked, as the actions are pinned (#399).
+
+    `npx --no-install` runs what `npm ci` installed from the lockfile and downloads nothing, where
+    `npx --yes` would fetch the newest release once the dependency was gone.
+    """
+    for command in _commands(path.name):
+        found = FETCHES.search(command)
+        if found is None:
+            continue
+        tool = found[1]
+        if tool == "npx":
+            assert "npx --no-install " in command, command
+        elif tool == "uvx":
+            assert "==" in command, command
+        else:
+            assert "==" in command or "--constraint" in command, command
 
 
 class TestTheReleaseBuildsItsSite:
