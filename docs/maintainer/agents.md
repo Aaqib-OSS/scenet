@@ -153,8 +153,8 @@ remove the guard for everyone, delete the entry in `.claude/settings.json` in a 
 The hook has no opinion in a maintainer's own checkout, so a maintainer can still comment, tag,
 release and merge there. It is a guardrail against mistakes, not a sandbox: a command assembled
 where it cannot read it, such as `bash -c "$(...)"` or a script it runs, gets through, and it is
-no substitute for the branch protection on `main`. It fails open: input it cannot parse blocks
-nothing.
+no substitute for the branch protection on `main`. It fails open on input that is not a hook
+event; a command it fails to read is refused in a worktree.
 
 **What the guard does not do.** It stops accidents; it is not a boundary against an agent that
 means to get round it. It reads commands, so it does not see:
@@ -169,7 +169,11 @@ means to get round it. It reads commands, so it does not see:
 
 A command that runs in a worktree is guarded from anywhere: in the main checkout, `git -C
 .claude/worktrees/x tag v1` is refused and `git worktree remove .claude/worktrees/x && gh pr merge
---auto` is not, because only the first runs inside a worktree.
+--auto` is not, because only the first runs inside a worktree. The guard follows `cd`, `pushd`,
+`env -C` and `git -C`, and in a session whose directory is a Windows one reads `D:\x`, `d:/x` and
+Git Bash's `/d/x` as one folder. A folder that the shell has yet to work out (`cd $X`, `cd
+"$(pwd)"`, `~`, a glob, `popd`) counts as inside a worktree, so from a worktree a `git push` after
+one is refused: no branch can be read there.
 
 **The advisors.** `scenet-reviewer`, `scenet-architect` and `scenet-performance` cannot edit files,
 but they have `Bash`, which they need for `gh pr view` and `git log`. What keeps them from posting
