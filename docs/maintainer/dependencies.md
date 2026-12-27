@@ -135,3 +135,46 @@ its builds still write the same bytes, and the floors may rise to them.
 native version, say -- the difference is filed as an issue, and
 `docs/reference/api/guarantees.md` narrows the promise to exclude it, saying so. A golden is
 never regenerated on one platform alone.
+
+## The inventories of other projects
+
+The documentation links a name such as `dict` or `ValidationError` to the project that
+documents it, through that site's inventory, `objects.inv`. The five inventories are committed
+in `docs/_inventories/`, so a build fetches none of them: fetched, one reset connection to
+docs.python.org gave hundreds of warnings under `-W` and failed a Pages deploy. To refresh
+them:
+
+```bash
+uv run python scripts/refresh_inventories.py
+```
+
+It rewrites each file whose entries differ, and says what was added, removed or moved, and
+which linked addresses are gone. A file that differs only in its bytes is left alone, as a site
+compresses its inventory anew on every build. Run it again with `--linked`, which rewrites
+`linked.txt` with the new addresses, and commit the result.
+
+`docs/_inventories/linked.txt` lists every address the pages link through an inventory, sorted.
+The documentation build holds it to its pages: a link it does not list fails under `-W`, and so
+does a listed address that no page links. Each warning names the address, and the command that
+rewrites the list from a build:
+
+```bash
+uv run python scripts/refresh_inventories.py --linked
+```
+
+Refresh when:
+
+- **The build cannot find a name** the other project documents, after a change that names a
+  newer one (`-W` fails on the unresolved reference).
+- **The weekly check fails.** The `inventories` job of `linkcheck.yml` runs the script with
+  `--check`, which writes nothing and fails when an address in `linked.txt` is no longer in its
+  site's inventory, so that the link leads nowhere, or when a site moved, or cannot be read.
+  Other entries removed, moved or added are counted and pass: the sites change most weeks, and
+  what nothing here links breaks nothing.
+- **A site moved.** The script writes nothing for it and names the new address. Put that in
+  `intersphinx_mapping`, in `docs/conf.py`, then run it again: the pages' links change with it.
+
+A new project is one line in `intersphinx_mapping`, one run of the script, and its licence in
+`docs/_inventories/README.md` and `LICENSES.txt`: check that the licence allows a copy before
+committing it.
+
