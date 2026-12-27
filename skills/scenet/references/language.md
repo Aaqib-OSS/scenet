@@ -3110,9 +3110,11 @@ perspective in colour as well as in value, and the painters' warm light and cool
 Chroma is capped at what a screen can show at each lightness, and that cap, not a tuning, is what
 drains the colour out of the dark end of night and out of a noon sky.
 
-**What it tints:** the masses of a setting, the veil of fog or cloud, falling rain, and the box of a
-[`warm` caption](#captiontone). **What it never tints:** snow, which is white by convention, the paper, the
-puppets, a supplied picture, and all lettering — balloons, the words in captions, and sound effects.
+**What it tints:** the masses of a setting, the veil of fog or cloud, falling rain, the box of a
+[`warm` caption](#captiontone), and the parts of a puppet that name a
+[`hue`](#partshue). **What it never tints:** snow, which is white by convention, the paper,
+a puppet's parts that name no hue, as none in the built-in library does, a supplied picture, and all
+lettering — balloons, the words in captions, and sound effects.
 Lettering stays on the black plate a printer wants it on.
 
 **Every decision is made on the grey.** Which rung a mass takes, whether rain is inked or papered,
@@ -3131,8 +3133,8 @@ convention: the flashback in grey.
 
 ![A page in colour, the street at dusk with a yellow caption; its middle panel, ten years earlier, in grey](https://creatoan.github.io/scenet/images/gallery/41-flashback.page-1.svg)
 
-A palette with nothing to tint — no `setting`, or a supplied picture under a clear sky — is not a
-mistake and is not reported: it is a choice for the whole document, and changing it never makes a
+A palette with nothing to tint — no `setting` and no hue, or a supplied picture under a clear sky —
+is not a mistake and is not reported: it is a choice for the whole document, and changing it never makes a
 document invalid.
 
 **`mono` is the default**, so no panel written before palettes existed draws any differently.
@@ -4494,10 +4496,19 @@ The shapes the body is drawn from, back to front.
 | Diagnostics | [`puppet-file`](https://creatoan.github.io/scenet/reference/diagnostics.html#puppet-file) |
 <!-- /facts -->
 
-What is drawn, back to front: each part a **bone**, a capsule between two joints, or a **blob**, a
-disc at one. A part's keys say which kind it is: `from` and `to` make a bone, `at` makes a blob. A
-part is checked only as the kind it is written as, and one that uses the keys of both kinds, or of
-neither, is a single error saying so. See [the example](#a-puppet-file).
+What is drawn, back to front, each part over the ones before it:
+
+- a **bone**, a capsule between two joints, written with `from`, `to` and `width`;
+- a **blob**, a disc at a joint, written with `at` and `radius`;
+- a **shape**, a closed outline at a joint, written with `at` and `points`: hair, an ear, the hem of
+  a coat.
+
+A part's keys say which kind it is. It is checked only as the kind it is written as, and one that
+uses the keys of two kinds, or of none, is a single error saying so. Any part may say how it is
+drawn, with [`fill`](#partsfill), [`hue`](#partshue) and [`line`](#partsline). A puppet has at most
+200 parts. What the solver sees of them is the outline around them all, never a fill, a hue or a
+line, so none of them ever moves a character or a balloon. See [the example](#a-puppet-file), and a shape in the
+[asset contract](https://creatoan.github.io/scenet/reference/asset_contract.html#body-plans).
 
 ### `parts[].from`
 
@@ -4563,8 +4574,8 @@ The joint it is centred on.
 | Diagnostics | [`puppet-file`](https://creatoan.github.io/scenet/reference/diagnostics.html#puppet-file) |
 <!-- /facts -->
 
-The joint a blob is centred on -- the head, or the chest of a round torso. See
-[the example](#a-puppet-file).
+The joint a blob is centred on -- the head, or the chest of a round torso -- or a shape is attached
+to. The part turns with it. See [the example](#a-puppet-file).
 
 ### `parts[].radius`
 
@@ -4597,7 +4608,147 @@ Where its centre is from that joint, in the puppet's own units.
 | Diagnostics | [`puppet-file`](https://creatoan.github.io/scenet/reference/diagnostics.html#puppet-file) |
 <!-- /facts -->
 
-Where a blob's centre is from its joint, before posing. See [the example](#a-puppet-file).
+Where a blob's centre is from its joint, before posing, or how far a shape's whole outline is moved
+from it. See [the example](#a-puppet-file).
+
+### `parts[].points`
+
+<!-- facts: parts[].points -->
+Its corners, in order, each from that joint in the puppet's own units. The last joins the first.
+
+| | |
+|---|---|
+| Where | A puppet file, a `.puppet.yaml`. Not in a comic script |
+| Type | a list of `[number, number]` |
+| Default | none: required |
+| Since | 0.18 |
+| Diagnostics | [`puppet-file`](https://creatoan.github.io/scenet/reference/diagnostics.html#puppet-file) |
+<!-- /facts -->
+
+A shape's corners, in order, each `[x, y]` from its joint in the puppet's units, with y downward,
+as the figure is at rest and facing right. The last joins the first. A shape turns, mirrors and
+scales with its joint, so hair drawn on `head` follows every nod. Three corners at least, and 200 at
+most; all the shapes of a puppet together have at most 2 000, which the schema does not count.
+
+[The example](#a-puppet-file) has bones and blobs alone; the dog in the
+[asset contract](https://creatoan.github.io/scenet/reference/asset_contract.html#body-plans) has an ear written this way.
+
+### `parts[].smooth`
+
+<!-- facts: parts[].smooth -->
+Whether its corners are rounded into one closed curve.
+
+| | |
+|---|---|
+| Where | A puppet file, a `.puppet.yaml`. Not in a comic script |
+| Type | `true` or `false` |
+| Default | `false` |
+| Since | 0.18 |
+| Diagnostics | [`puppet-file`](https://creatoan.github.io/scenet/reference/diagnostics.html#puppet-file) |
+<!-- /facts -->
+
+`true` rounds the corners into one closed curve. The curve goes through the middle of each side and
+bends toward each corner without reaching it, so it stays inside the outline the corners make: for a
+sharper turn, put two corners close together.
+
+[The example](#a-puppet-file) has bones and blobs alone; the dog in the
+[asset contract](https://creatoan.github.io/scenet/reference/asset_contract.html#body-plans) has an ear written this way.
+
+### `parts[].fill`
+
+<!-- facts: parts[].fill -->
+The value it is filled with, from pale to dark.
+
+| | |
+|---|---|
+| Where | A puppet file, a `.puppet.yaml`. Not in a comic script |
+| Type | a name |
+| Values | `paper`, `figure`, `light`, `mid`, `dark`, `ink` |
+| Default | `figure` |
+| Since | 0.18 |
+| Diagnostics | [`puppet-file`](https://creatoan.github.io/scenet/reference/diagnostics.html#puppet-file) |
+<!-- /facts -->
+
+How light or dark a part is, from pale to dark: `paper`, `figure`, `light`, `mid`, `dark`, `ink`.
+`paper` is the panel's white and `ink` the black of its lines. `figure` is the pale grey every part
+is filled with unless it says otherwise, and `light` is the next one down: a light grey, but darker
+than `figure`. It is a name, not a colour code, and it is as light at every hour and under every
+[palette](#palette); a [`hue`](#partshue) makes it a colour in a tinted one. The order of the fills
+is a promise, and the exact greys are not: a later version may move one.
+
+On `dark` the ink lines of a part, and of a face drawn on it, still show but only just, and on `ink`
+they do not.
+
+[The example](#a-puppet-file) has bones and blobs alone; the dog in the
+[asset contract](https://creatoan.github.io/scenet/reference/asset_contract.html#body-plans) has an ear written this way.
+
+### `parts[].hue`
+
+<!-- facts: parts[].hue -->
+The colour that value turns to in a tinted panel, as light as the fill's grey.
+
+| | |
+|---|---|
+| Where | A puppet file, a `.puppet.yaml`. Not in a comic script |
+| Type | a name |
+| Values | `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink`, `brown` |
+| Default | none |
+| Since | 0.18 |
+| Diagnostics | [`puppet-file`](https://creatoan.github.io/scenet/reference/diagnostics.html#puppet-file) |
+<!-- /facts -->
+
+What colour a part's [`fill`](#partsfill) turns to in a panel drawn in
+[`palette: tinted`](#palette). The colour is as light as the fill's grey, so a figure reads the
+same in colour, in a `mono` panel and in the `scenet build --mono` edition, and both of those draw
+the grey. It is the same at every hour: a green coat is that green at noon and at midnight.
+
+The fill decides how light the colour is, so one hue is several colours:
+
+| `hue` | `figure` | `light` | `mid` | `dark` |
+|---|---|---|---|---|
+| `red` | pale pink | salmon | brick red | dark red |
+| `orange` | pale peach | orange | burnt orange | russet |
+| `yellow` | light yellow | gold | ochre | dark olive |
+| `green` | pale green | light green | green | dark green |
+| `blue` | pale blue | sky blue | blue | navy |
+| `purple` | pale lilac | lilac | purple | dark purple |
+| `pink` | pale rose | pink | raspberry | dark raspberry |
+| `brown` | beige | tan | brown | dark brown |
+
+A hue without a `fill` is on `figure`. `paper` and `ink` take none, and a part that asks for one is
+an error whatever the palette: white has no room for a colour, and ink is printed as solid black.
+
+**Skin is `brown`, with the fill for how light it is.** The darkest skin is darker than `dark`, and
+no fill matches it.
+
+**Tell characters apart by fill and silhouette, never by hue alone.** Two hues on one fill are
+equally light, so they are one grey in `mono`, and to some colour-blind readers one colour: red and
+green, green and brown, blue and purple. Two different fills are told apart by everybody.
+
+A word keeps its colour family for good. The exact colours may change in a later version.
+
+No part of [the example](#a-puppet-file) names a hue, so it is grey in every palette.
+
+### `parts[].line`
+
+<!-- facts: parts[].line -->
+How heavy the ink line around it is.
+
+| | |
+|---|---|
+| Where | A puppet file, a `.puppet.yaml`. Not in a comic script |
+| Type | a name |
+| Values | `none`, `thin`, `regular`, `bold` |
+| Default | `regular` |
+| Since | 0.18 |
+| Diagnostics | [`puppet-file`](https://creatoan.github.io/scenet/reference/diagnostics.html#puppet-file) |
+<!-- /facts -->
+
+How heavy the ink line around a part is: `none`, `thin`, `regular` or `bold`. A line is as wide in a
+close-up as in a wide shot, as a pen's is: 1.5, 3 and 5 panel units. A bone's or a blob's `none`
+lets it run into what it overlaps with no edge between them.
+
+Every part of [the example](#a-puppet-file) is `regular`, which is what a part that does not say is.
 
 ### `anchors`
 
@@ -5170,7 +5321,9 @@ A panel unit is a tenth of a millimetre printed, so a panel of 10 000 units is a
 | `document_bytes` | 8 388 608 | The bytes of a document in UTF-8, and of a puppet file or an artwork contract, 8 MiB |
 
 An identifier, an actor id or a panel name, is at most 64 characters; see
-[identifiers](#identifiers).
+[identifiers](#identifiers). A [puppet file](#parts) has at most 200 parts, a shape among
+them at most 200 points, and all its shapes together at most 2 000: more is a finding of
+`puppet-file`, and a host cannot change any of the three.
 
 A file is refused by its size before a byte of it is read: a picture, a font, a puppet file or an
 artwork contract larger than its bound is a finding of the file's own rule (`image-file`,

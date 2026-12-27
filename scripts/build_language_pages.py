@@ -96,6 +96,14 @@ MERGED = {
     ("StackedPanel", "use"): ("PanelPlacement", "use"),
     ("StackedPanel", "bleed"): ("PanelPlacement", "bleed"),
     ("StackedPanel", "insets"): ("PanelPlacement", "insets"),
+    ("ShapePart", "at"): ("BlobPart", "at"),
+    ("ShapePart", "offset"): ("BlobPart", "offset"),
+    ("BlobPart", "fill"): ("BonePart", "fill"),
+    ("ShapePart", "fill"): ("BonePart", "fill"),
+    ("BlobPart", "hue"): ("BonePart", "hue"),
+    ("ShapePart", "hue"): ("BonePart", "hue"),
+    ("BlobPart", "line"): ("BonePart", "line"),
+    ("ShapePart", "line"): ("BonePart", "line"),
 }
 
 #: How a key of a page's layout is named: by the list it is an entry of, as a page says it.

@@ -30,6 +30,9 @@ __all__ = [
     "IMAGE_BYTES",
     "LIMITS",
     "LIMIT_RULE",
+    "PUPPET_PARTS",
+    "SHAPE_POINTS",
+    "SHAPE_POINTS_PER_PUPPET",
     "WHAT",
     "Exceeded",
     "Limits",
@@ -253,6 +256,15 @@ def exceeded(
                     ),
                 )
 
+
+#: The most parts one puppet is drawn from, the most corners one shape of it has, and the most
+#: all its shapes have between them. Bounds of the puppet file itself, as an identifier's length
+#: is, so they are not in :class:`Limits` and a fault past one is a `puppet-file` finding. A
+#: smooth shape is drawn with eight points to a corner, for every figure cast from the file, so
+#: without them a small file draws without end.
+PUPPET_PARTS = 200
+SHAPE_POINTS = 200
+SHAPE_POINTS_PER_PUPPET = 2_000
 
 _UNITS = (("GiB", 2**30), ("MiB", 2**20), ("KiB", 2**10))
 

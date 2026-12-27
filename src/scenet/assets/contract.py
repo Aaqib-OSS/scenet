@@ -22,11 +22,15 @@ from pydantic import (
     ConfigDict,
     Discriminator,
     Field,
+    StrictBool,
     StrictFloat,
     Tag,
     ValidationError,
+    ValidationInfo,
+    field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from scenet.errors import (
     FileReadError,
@@ -38,6 +42,7 @@ from scenet.errors import (
 )
 from scenet.frontends.common import summarise
 from scenet.ir import Text
+from scenet.limits import PUPPET_PARTS, SHAPE_POINTS, SHAPE_POINTS_PER_PUPPET
 from scenet.namespace import ASSET_KEYS, AssetHead, language_fault, split_head, stripped
 from scenet.paths import Folder, NamedFileError, read_model, record_dependency
 from scenet.safe_yaml import echo, echo_names, is_json_file, load
@@ -47,6 +52,7 @@ __all__ = [
     "CORE_POSES",
     "DEFAULT_LIBRARY_PATH",
     "DEFAULT_POSE",
+    "HUED_FILLS",
     "JSON_PUPPET_SUFFIX",
     "PUPPET_RULE",
     "PUPPET_SUFFIX",
@@ -62,13 +68,18 @@ __all__ = [
     "FaceView",
     "Feature",
     "FeatureSpec",
+    "Fill",
     "GazeSpec",
+    "Hue",
     "JointSpec",
     "Landmark",
+    "LineWeight",
     "MouthState",
+    "Painted",
     "PuppetFileError",
     "PuppetLibrary",
     "PuppetSpec",
+    "ShapePart",
     "Strict",
     "default_library",
     "is_puppet_file",
@@ -147,6 +158,27 @@ def _fault(message: str, *loc: str | int) -> RuleViolationError:
     return RuleViolationError(message, rule=PUPPET_RULE, loc=loc)
 
 
+def _refused(message: str) -> PydanticCustomError:
+    """The value of one key, refused in these words alone.
+
+    A validator of one key does not know where in the file the key is, and pydantic does. It
+    would put "Value error, " before the message of a plain `ValueError`. Its kind is one of
+    `OUR_OWN_KINDS`, whose words are kept.
+    """
+    return PydanticCustomError("puppet_value", "{said}", {"said": message})
+
+
+def _at_most(values: object, limit: int, said: str) -> object:
+    """Refuse a list longer than `limit`, saying both numbers as every other limit does.
+
+    pydantic holds the same bound, which is what puts it in the schema, but only once it has
+    read every entry, and it names no limit.
+    """
+    if isinstance(values, (list, tuple)) and len(values) > limit:
+        raise _refused(f"{said.format(limit=limit)} in Scenet, and this one {len(values)}")
+    return values
+
+
 class Landmark(StrEnum):
     """Vertical body landmarks, measured downward from the top of the head.
 
@@ -216,7 +248,101 @@ class JointSpec(Strict):
     """Where it is from its parent in the rest pose, in the puppet's own units."""
 
 
-class BonePart(Strict):
+class Fill(StrEnum):
+    """The value a part is filled with, from pale to dark: a name, never a colour code."""
+
+    PAPER = "paper"
+    FIGURE = "figure"
+    LIGHT = "light"
+    MID = "mid"
+    DARK = "dark"
+    INK = "ink"
+
+
+class Hue(StrEnum):
+    """The colour family a part's fill turns to in a tinted panel: a name, never a colour code."""
+
+    RED = "red"
+    ORANGE = "orange"
+    YELLOW = "yellow"
+    GREEN = "green"
+    BLUE = "blue"
+    PURPLE = "purple"
+    PINK = "pink"
+    BROWN = "brown"
+
+
+#: The fills a hue may colour. Paper is as light as a colour goes, so it has no room for a hue,
+#: and ink prints as solid black.
+HUED_FILLS = (Fill.FIGURE, Fill.LIGHT, Fill.MID, Fill.DARK)
+
+#: What to write instead of a word that names no hue, but that somebody will try.
+_NOT_A_HUE = {
+    "black": "black is not a hue but a value: write `fill: ink`",
+    "white": "white is not a hue but a value: write `fill: paper`",
+    "grey": "grey is not a hue but a value: write a `fill` alone, such as `fill: mid`",
+    "gray": "gray is not a hue but a value: write a `fill` alone, such as `fill: mid`",
+    "skin": "skin is not a hue: write `hue: brown`, and the `fill` for how light the skin is",
+}
+
+
+class LineWeight(StrEnum):
+    """How heavy the ink line around a part is."""
+
+    NONE = "none"
+    THIN = "thin"
+    REGULAR = "regular"
+    BOLD = "bold"
+
+
+class Painted(Strict):
+    """What a part of any kind says of how it is drawn. The solver sees none of it."""
+
+    fill: Fill = Fill.FIGURE
+    """The value it is filled with, from pale to dark."""
+    hue: Hue | None = None
+    """The colour that value turns to in a tinted panel, as light as the fill's grey."""
+    line: LineWeight = LineWeight.REGULAR
+    """How heavy the ink line around it is."""
+
+    @field_validator("hue", mode="before")
+    @classmethod
+    def check_it_is_not_a_value(cls, hue: object) -> object:
+        """Say what to write for a word that is a value's, or a use of a colour.
+
+        Returns:
+            The hue, untouched.
+
+        Raises:
+            PydanticCustomError: It is `black`, `white`, `grey`, `gray` or `skin`.
+        """
+        if isinstance(hue, str) and hue in _NOT_A_HUE:
+            raise _refused(_NOT_A_HUE[hue])
+        return hue
+
+    @field_validator("hue")
+    @classmethod
+    def check_the_fill_takes_one(cls, hue: Hue | None, info: ValidationInfo) -> Hue | None:
+        """Refuse a hue on paper or ink, whatever palette the panel is drawn in.
+
+        Returns:
+            The hue, untouched.
+
+        Raises:
+            PydanticCustomError: The part's fill is one no hue colours.
+        """
+        # A fill that was refused itself is not here, and is its own error.
+        fill = info.data.get("fill", Fill.FIGURE)
+        if hue is not None and fill not in HUED_FILLS:
+            taken = [each.value for each in HUED_FILLS]
+            raise _refused(
+                f"`fill: {fill.value}` takes no hue; the fills that do are "
+                f"{', '.join(taken[:-1])} and {taken[-1]}"
+            )
+        return hue
+
+
+class BonePart(Painted):
     """A limb segment drawn as a capsule between two joints."""
 
     from_joint: Text = Field(alias="from")
@@ -231,7 +357,7 @@ class BonePart(Strict):
     )
 
 
-class BlobPart(Strict):
+class BlobPart(Painted):
     """A rounded mass -- the head, or a torso -- centred on a joint."""
 
     at: Text
@@ -242,41 +368,73 @@ class BlobPart(Strict):
     """Where its centre is from that joint, in the puppet's own units."""
 
 
+class ShapePart(Painted):
+    """A closed outline at a joint -- hair, an ear, the hem of a coat -- which turns with it."""
+
+    at: Text
+    """The joint it is attached to."""
+    points: tuple[tuple[StrictFloat, StrictFloat], ...] = Field(
+        min_length=3, max_length=SHAPE_POINTS
+    )
+    """Its corners, in order, each from that joint in the puppet's own units. The last joins
+    the first.
+    """
+    smooth: StrictBool = False
+    """Whether its corners are rounded into one closed curve."""
+    offset: tuple[StrictFloat, StrictFloat] = (0.0, 0.0)
+    """How far the whole outline is moved from that joint, in the puppet's own units."""
+
+    @field_validator("points", mode="before")
+    @classmethod
+    def check_how_many_points(cls, points: object) -> object:
+        """Count its points before reading any.
+
+        Returns:
+            The points, untouched.
+
+        Raises:
+            PydanticCustomError: There are more than `SHAPE_POINTS`.
+        """
+        return _at_most(points, SHAPE_POINTS, "a shape has at most {limit} points")
+
+
 def _kind_of_part(value: object) -> str | None:
     """Say which kind of part `value` is written as, from the keys it uses.
 
-    A part carries no tag, but the two kinds share no key: a bone joins two joints with
-    `from` and `to`, a blob sits `at` one. Validated as a plain union, a part that failed
-    as a bone was tried as a blob too, and pydantic reported both -- one bad `width` was
-    six errors, five of them about a blob nobody wrote. Picking the kind first reports
-    only the one that was meant.
+    A part carries no tag, but its keys tell: a bone joins two joints with `from` and `to`,
+    a blob and a shape sit `at` one, and only a shape has `points`. Validated as a plain
+    union, a part that failed as a bone was tried as a blob too, and pydantic reported both
+    -- one bad `width` was six errors, five of them about a blob nobody wrote. Picking the
+    kind first reports only the one that was meant.
 
     Returns:
-        `"bone"` or `"blob"`, or `None` for a part that uses the keys of neither kind or
-        of both, which is then one error saying what a part must be.
+        `"bone"`, `"blob"` or `"shape"`, or `None` for a part that uses the keys of no kind
+        or of two, which is then one error saying what a part must be.
     """
-    if isinstance(value, BonePart):
-        return "bone"
-    if isinstance(value, BlobPart):
-        return "blob"
+    for kind, model in (("bone", BonePart), ("blob", BlobPart), ("shape", ShapePart)):
+        if isinstance(value, model):
+            return kind
     if not isinstance(value, dict):
         return None
     bone = any(key in value for key in ("from", "to", "from_joint", "to_joint"))
-    blob = "at" in value
-    if bone == blob:
+    seated = "at" in value
+    shape = "points" in value
+    if bone == seated or (shape and (bone or "radius" in value)):
         return None
-    return "bone" if bone else "blob"
+    return "bone" if bone else "shape" if shape else "blob"
 
 
-#: One drawn part of a puppet, a bone or a blob, chosen by the keys it is written with.
+#: One drawn part of a puppet, a bone, a blob or a shape, chosen by the keys it is written with.
 Part = Annotated[
-    Annotated[BonePart, Tag("bone")] | Annotated[BlobPart, Tag("blob")],
+    Annotated[BonePart, Tag("bone")]
+    | Annotated[BlobPart, Tag("blob")]
+    | Annotated[ShapePart, Tag("shape")],
     Discriminator(
         _kind_of_part,
         custom_error_type="part_kind",
         custom_error_message=(
-            "a part is a bone, with `from`, `to` and `width`, or a blob, with `at` and "
-            "`radius`; this one is not exactly one of the two"
+            "a part is a bone, with `from`, `to` and `width`; a blob, with `at` and `radius`; "
+            "or a shape, with `at` and `points`; this one is not exactly one of the three"
         ),
     ),
 ]
@@ -508,7 +666,7 @@ class PuppetSpec(Strict):
     # puppet is free to root itself somewhere other than the waist.
     root_landmark: Landmark = Landmark.WAIST
     """The landmark the root joint sits at."""
-    parts: tuple[Part, ...] = ()
+    parts: tuple[Part, ...] = Field(default=(), max_length=PUPPET_PARTS)
     """The shapes the body is drawn from, back to front."""
     anchors: dict[str, AnchorSpec] = Field(default_factory=dict)
     """Named attachment points, such as `mouth` and `eyes`, each on a joint."""
@@ -520,6 +678,38 @@ class PuppetSpec(Strict):
     """Named poses, each a set of joint angles."""
     expressions: dict[str, ExpressionSpec] = Field(default_factory=dict)
     """Named expressions, each a state of brow, eyes and mouth."""
+
+    @field_validator("parts", mode="before")
+    @classmethod
+    def check_how_many_parts(cls, parts: object) -> object:
+        """Count its parts before reading any.
+
+        Returns:
+            The parts, untouched.
+
+        Raises:
+            PydanticCustomError: There are more than `PUPPET_PARTS`.
+        """
+        return _at_most(parts, PUPPET_PARTS, "a puppet has at most {limit} parts")
+
+    @field_validator("parts")
+    @classmethod
+    def check_how_many_points_in_all(cls, parts: tuple[Part, ...]) -> tuple[Part, ...]:
+        """Count the points of every shape together, which no schema can.
+
+        Returns:
+            The parts, untouched.
+
+        Raises:
+            PydanticCustomError: There are more than `SHAPE_POINTS_PER_PUPPET`.
+        """
+        points = sum(len(part.points) for part in parts if isinstance(part, ShapePart))
+        if points > SHAPE_POINTS_PER_PUPPET:
+            raise _refused(
+                f"the shapes of a puppet have at most {SHAPE_POINTS_PER_PUPPET} points in all in "
+                f"Scenet, and these {points}"
+            )
+        return parts
 
     @model_validator(mode="after")
     def check_landmarks_complete_and_ordered(self) -> Self:
@@ -1106,7 +1296,7 @@ def load_puppet_file(
         holds="a puppet's name, landmarks, joints, parts, anchors, face and the rest",
         unknown_key="not a key a puppet has here",
         loc=loc,
-        tags=frozenset({"bone", "blob"}),
+        tags=frozenset({"bone", "blob", "shape"}),
     )
     return puppet
 

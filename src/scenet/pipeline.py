@@ -19,7 +19,11 @@ from shapely.geometry import Point, Polygon
 from scenet.assets.artwork import LoadedContract, load_contract, pictureless, undrawn
 from scenet.assets.contract import (
     DEFAULT_POSE,
+    BlobPart,
+    BonePart,
+    Fill,
     Landmark,
+    LineWeight,
     PuppetLibrary,
     PuppetSpec,
     default_library,
@@ -27,7 +31,14 @@ from scenet.assets.contract import (
 )
 from scenet.assets.emanata import SINGULAR, build_emanata
 from scenet.assets.face import ResolvedDisc, ResolvedStroke, build_face
-from scenet.assets.kinematics import ResolvedPuppet, resolve
+from scenet.assets.kinematics import (
+    ResolvedBlob,
+    ResolvedCapsule,
+    ResolvedPart,
+    ResolvedPuppet,
+    resolve,
+)
+from scenet.assets.paint import GREYS, LINES, twin
 from scenet.core import (
     Blob,
     BookCore,
@@ -47,6 +58,7 @@ from scenet.core import (
     CoreImage,
     CoreMannequin,
     CoreMass,
+    CoreParts,
     CoreRun,
     CoreSfx,
     CoreStreak,
@@ -57,6 +69,9 @@ from scenet.core import (
     FaceStroke,
     PageCore,
     PanelCore,
+    PartCapsule,
+    PartDisc,
+    PartPolygon,
     Tail,
     Transform,
     lettered_faces,
@@ -85,6 +100,7 @@ from scenet.ir import (
     Face,
     Fit,
     Mark,
+    Palette,
     PanelIR,
     PanelSpec,
     SayEvent,
@@ -444,7 +460,7 @@ def _named_faces(core: PanelCore) -> list[tuple[str, Disc]]:
 def _cropped(core: PanelCore, actor: CoreActor, mark: Mark) -> bool:
     """Whether any part of one of an actor's marks is drawn outside the panel."""
     prefix = f"{SINGULAR[mark]}_"
-    drawing = actor.mannequin
+    drawing = actor.drawing
     for drawn in drawing.emanata if drawing is not None else ():
         if not drawn.id.startswith(prefix):
             continue
@@ -540,6 +556,95 @@ def _core_mark(mark: ResolvedStroke | ResolvedDisc) -> FaceMark:
         points=round_pairs(mark.points),
         width=rounded(mark.width),
         closed=mark.closed,
+    )
+
+
+def _core_drawing(
+    spec: PuppetSpec,
+    posed: ResolvedPuppet,
+    face: Sequence[ResolvedStroke | ResolvedDisc],
+    emanata: Sequence[ResolvedStroke | ResolvedDisc],
+    palette: Palette,
+) -> CoreMannequin | CoreParts:
+    """How a figure is drawn: a mannequin when one can say it, else the parts it is made of.
+
+    A mannequin is what a reader of format 2.0 draws, so a puppet that asks for nothing more
+    stays one, and what it compiles to does not move.
+    """
+    face_marks = tuple(_core_mark(mark) for mark in face)
+    marks = tuple(_core_mark(mark) for mark in emanata)
+    if _is_a_mannequin(spec):
+        return CoreMannequin(
+            capsules=tuple(
+                Capsule(
+                    start=point_pair(capsule.start),
+                    end=point_pair(capsule.end),
+                    width=rounded(capsule.width),
+                )
+                for capsule in posed.capsules
+            ),
+            blobs=tuple(
+                Blob(centre=point_pair(blob.centre), radius=rounded(blob.radius))
+                for blob in posed.blobs
+            ),
+            face_marks=face_marks,
+            emanata=marks,
+        )
+    return CoreParts(
+        kind="parts",
+        items=tuple(
+            _core_part(
+                drawn,
+                fill=GREYS[part.fill],
+                colour=twin(part.fill, part.hue) if palette is Palette.TINTED else "",
+                line=LINES[part.line],
+            )
+            for part, drawn in zip(spec.parts, posed.parts, strict=True)
+        ),
+        face_marks=face_marks,
+        emanata=marks,
+    )
+
+
+def _is_a_mannequin(spec: PuppetSpec) -> bool:
+    """Whether a puppet is limbs, then masses, each filled and outlined as a mannequin's are.
+
+    A hue rules it out in a mono panel too, so a panel drawn in grey is the same drawing as a
+    tinted one with its colours taken out.
+    """
+    kinds = [type(part) for part in spec.parts]
+    limbs = kinds.count(BonePart)
+    return kinds == [BonePart] * limbs + [BlobPart] * (len(kinds) - limbs) and all(
+        part.fill is Fill.FIGURE and part.hue is None and part.line is LineWeight.REGULAR
+        for part in spec.parts
+    )
+
+
+def _core_part(
+    drawn: ResolvedPart, *, fill: str, colour: str, line: float
+) -> PartCapsule | PartDisc | PartPolygon:
+    """Reduce one posed part to its Core twin, with what it is filled and outlined with."""
+    if isinstance(drawn, ResolvedCapsule):
+        return PartCapsule(
+            shape="capsule",
+            start=point_pair(drawn.start),
+            end=point_pair(drawn.end),
+            width=rounded(drawn.width),
+            fill=fill,
+            colour=colour,
+            line=line,
+        )
+    if isinstance(drawn, ResolvedBlob):
+        return PartDisc(
+            shape="disc",
+            centre=point_pair(drawn.centre),
+            radius=rounded(drawn.radius),
+            fill=fill,
+            colour=colour,
+            line=line,
+        )
+    return PartPolygon(
+        shape="polygon", points=round_pairs(drawn.points), fill=fill, colour=colour, line=line
     )
 
 
@@ -1117,21 +1222,12 @@ def _compile_ir(
                     round_pairs(zone) for zone in emanata[placement.actor_id].zones
                 ),
                 hull=round_pairs(posed[placement.actor_id].hull),
-                drawing=CoreMannequin(
-                    capsules=tuple(
-                        Capsule(
-                            start=point_pair(capsule.start),
-                            end=point_pair(capsule.end),
-                            width=rounded(capsule.width),
-                        )
-                        for capsule in posed[placement.actor_id].capsules
-                    ),
-                    blobs=tuple(
-                        Blob(centre=point_pair(blob.centre), radius=rounded(blob.radius))
-                        for blob in posed[placement.actor_id].blobs
-                    ),
-                    face_marks=tuple(_core_mark(mark) for mark in faces[placement.actor_id]),
-                    emanata=tuple(_core_mark(mark) for mark in emanata[placement.actor_id].marks),
+                drawing=_core_drawing(
+                    specs[placement.actor_id],
+                    posed[placement.actor_id],
+                    faces[placement.actor_id],
+                    emanata[placement.actor_id].marks,
+                    panel.palette,
                 ),
                 depth=placement.depth,
                 joints={
@@ -1143,6 +1239,7 @@ def _compile_ir(
                     for feature, resolved in sorted(posed[placement.actor_id].features.items())
                 },
                 looking_at=looked_at.get(placement.actor_id),
+                body_plan=specs[placement.actor_id].body_plan.value,
             )
             for placement in placements
         ),
