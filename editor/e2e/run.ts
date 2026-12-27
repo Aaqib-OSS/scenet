@@ -15,17 +15,19 @@
  * isolated: VS Code, its settings and its extensions live in `.vscode-test/`.
  */
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { downloadAndUnzipVSCode, runTests, runVSCodeCommand } from "@vscode/test-electron";
 
+import { endWhenSettled } from "./exit";
 import { withRetries } from "./retry";
 import {
   USER_DATA_PREFIX,
   assertSocketPathFits,
   chooseUserDataParent,
+  removeUserData,
   writeEditorSettings,
 } from "./settings";
 
@@ -52,7 +54,7 @@ async function main(): Promise<void> {
     assertSocketPathFits(userData);
     await run(userData, executable, editor, repository, version);
   } finally {
-    rmSync(userData, { recursive: true, force: true });
+    await removeUserData(userData);
   }
 }
 
@@ -85,7 +87,4 @@ async function run(
   });
 }
 
-main().catch((error: unknown) => {
-  console.error(error);
-  process.exit(1);
-});
+endWhenSettled(main());
