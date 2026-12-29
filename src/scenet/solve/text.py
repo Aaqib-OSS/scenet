@@ -830,6 +830,13 @@ MAX_KERNING_WORK = 2_000_000
 #: What each lookup and each subtable counts of that: a pair is looked up in every one.
 _SUBTABLE_WORK = 256
 
+#: The most pairs of glyphs a face keeps the kerning of. A face is kept across documents, and
+#: the pairs it can be asked about are the square of its glyphs. The pairs met first are
+#: kept and any other is looked up each time it is met, which in the shipped faces takes
+#: under a microsecond. The whole gallery, built in one process, meets 481 pairs in its
+#: busiest face.
+MAX_KERNED_PAIRS = 16_384
+
 
 class TooLargeError(MalformedAssetError):
     """A face past a bound: a contour, a glyph, or its letters together.
@@ -1116,6 +1123,8 @@ class FontMetrics:
         self._undrawable: dict[str, str | None] = {}
         self._expansion = _Expansion(self._font)
         self._kerned: dict[tuple[str, str], int] = {}
+        # By glyph name, never by character: a cmap can send every code point there is to
+        # one glyph, and a face is kept across documents.
         self._present: dict[str, bool] = {}
         self.family = _name(self._font, FAMILY_NAME) or self.sha256[:ANONYMOUS_FAMILY_DIGITS]
         self.style = _name(self._font, STYLE_NAME) or "Regular"
@@ -1239,15 +1248,17 @@ class FontMetrics:
             >>> load_metrics().has("A"), load_metrics().has("\u6f22")
             (True, False)
         """
-        known = self._present.get(character)
+        name = self._cmap.get(ord(character))
+        if name is None:
+            return False
+        known = self._present.get(name)
         if known is not None:
             return known
-        name = self._cmap.get(ord(character))
         try:
-            found = name is not None and bool(self._font.getReverseGlyphMap().get(name))
+            found = bool(self._font.getReverseGlyphMap().get(name))
         except Exception as exc:
             raise self._unreadable("glyph order") from exc
-        self._present[character] = found
+        self._present[name] = found
         return found
 
     def _raw_advance(self, character: str) -> int:
@@ -1276,9 +1287,12 @@ class FontMetrics:
                         if value is not None:
                             total += value
                             break
+                # Under the lock, so that threads cannot pass the cap together. Nothing is
+                # let go to make room: what is kept only spares a look-up.
+                if len(self._kerned) < MAX_KERNED_PAIRS:
+                    self._kerned[(left, right)] = total
         except Exception as exc:
             raise self._unreadable("kerning") from exc
-        self._kerned[(left, right)] = total
         return total
 
     def advance(self, character: str) -> float:
