@@ -63,6 +63,7 @@ from scenet.compose import (
     DIRECTION_KEY,
     NOT_DEFAULTS,
     PANELS_SHAPE,
+    kind_of,
     lowered,
     merge,
     own_direction,
@@ -693,7 +694,8 @@ _RULES: dict[str, Rule] = {
             "parts, when its character maps list more than 500,000 entries, or when its kerning "
             "tables expand to more than 2,000,000 entries. A face "
             "that draws letters from variable composites, with its `VARC` table, is refused "
-            "too. "
+            "too. So is one whose only outlines are in the `GLYF` table, where the installed "
+            "fontTools is older than 4.68. "
             "A face can read and still fail at a letter the document writes: each is drawn as "
             "the document is checked, after its glyphs are counted together against the same "
             "8,000,000, and one that is too large, or damaged, is named. "
@@ -1223,7 +1225,7 @@ def _read_mapping(text: str, source: Path | None) -> tuple[dict[str, Any] | None
         return None, [
             Diagnostic(
                 rule="not-a-mapping",
-                message=f"expected a mapping at the top level, found {type(data).__name__}",
+                message=f"expected a mapping at the top level, found {kind_of(data)}",
                 source=source,
                 region=locate(text, ()) or DOCUMENT_START,
             )
