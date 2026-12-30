@@ -7,7 +7,9 @@ several tests below encode what a letterer would actually do.
 
 import math
 from collections.abc import Callable, Sequence
+from itertools import product
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fontTools.fontBuilder import FontBuilder
@@ -38,6 +40,7 @@ from scenet.solve.text import (
     balloon_size,
     candidate_measures,
     layout_text,
+    line_breaks,
     load_metrics,
     styled,
     wrap_styled,
@@ -562,6 +565,48 @@ def test_an_empty_word_measures_as_it_did_before_371(words: list[str]):
             assert _typed([runs.width(start, end)]) == _typed([alone])
 
 
+@pytest.mark.parametrize("words", [["", "a"], ["", "", "ab"], ["a", "", "b"]])
+def test_a_line_that_starts_with_an_empty_word_is_as_wide_as_it_measures(words: list[str]):
+    """Nothing was summed for the empty word, so the line's sum starts from nothing."""
+    split, gaps = [Styled.of(word) for word in words], [Face.REGULAR] * (len(words) - 1)
+    typeface = Typeface()
+    whole = _line_by_hand(split, gaps, 0, len(words))
+    spans, widths, overflow = _Runs(split, gaps, typeface, 40).breaks(1000.0)
+    assert (spans, overflow) == ([(0, len(words))], math.inf)
+    assert widths == [typeface.measure(whole, 40)]
+
+
+class _Stepping:
+    """A family whose letters are each as wide as it is told, and are never kerned."""
+
+    def __init__(self, wide: dict[str, float]) -> None:
+        self._wide = wide
+
+    def face(self, _: Face) -> "_Stepping":
+        return self
+
+    def step(self, letter: str, _following: str | None) -> float:
+        return self._wide[letter]
+
+    def letters(self, text: Styled) -> tuple[str, ...]:
+        return tuple(text.text)
+
+    def steps(self, text: Styled) -> list[float]:
+        return [self._wide[letter] for letter in text.text]
+
+
+def test_a_line_is_summed_as_the_builtin_sum_does_whatever_its_letters_are():
+    """Widths so far apart that what is lost in rounding, and put back, is all there is."""
+    wide = {" ": 1.0, "a": 0.1, "b": 1e16, "c": -1e16, "d": 1e32, "e": math.inf}
+    family: Any = _Stepping(wide)
+    for letters in product("abcde", repeat=4):
+        split = [Styled.of("a"), Styled.of("".join(letters))]
+        runs = _Runs(split, [Face.REGULAR], family, 1.0)
+        (width,) = runs.breaks(math.inf)[1]
+        expected = sum(family.steps(runs.line(0, 2)))
+        assert _typed([width]) == _typed([expected]), letters
+
+
 @given(items=st.lists(st.floats(allow_nan=False, width=64), max_size=40))
 def test_the_running_sum_is_the_builtin_sum_to_the_bit(items: list[float]):
     total, compensation = 0.0, 0.0
@@ -781,3 +826,21 @@ class TestShapeScore:
     def test_each_line_after_the_first_costs_the_line_penalty(self):
         two = TextBlock(("a", "b"), 80.0, 40.0, 16, 20.0, (80.0, 80.0))
         assert _shape_score(two, 2.0) == pytest.approx(LINE_PENALTY)
+
+
+def test_every_shape_of_a_text_keeps_its_faces():
+    """The others as the best: a panel with no room for the best is lettered in one of them."""
+    content = styled("We _have_ to go _now_, all of us.")
+    blocks = list(line_breaks(content, font_size=24.0, typeface=Typeface()))
+    assert len(blocks) > 1
+    for block in blocks:
+        assert ["".join(said for said, _ in runs) for runs in block.runs] == list(block.lines)
+        stressed = [said for runs in block.runs for said, face in runs if face is Face.BOLD_ITALIC]
+        assert " ".join(stressed) == "have now"
+
+
+def test_a_block_is_shaped_as_it_is_asked_to_be():
+    narrow, wide = (
+        layout_text("We have to go.", font_size=24.0, target_aspect=aspect) for aspect in (0.3, 6.0)
+    )
+    assert (len(narrow.lines), len(wide.lines)) == (4, 1)

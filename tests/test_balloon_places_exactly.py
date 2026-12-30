@@ -15,33 +15,52 @@ import pytest
 from shapely.geometry import box
 
 import scenet
+from scenet.errors import BalloonPlacementError
 from scenet.geom import BBox, Circle, Point
-from scenet.ir import BalloonKind, Direction, PlacementZone, Side
+from scenet.ir import BalloonKind, Direction, PlacementZone, SayEvent, Side
 from scenet.solve import balloons
 from scenet.solve.balloons import (
     CLEAR_SHARE,
     RING_RADII,
+    W_CUT,
+    W_PACKED,
+    W_STRUCK,
+    W_TAIL_FACE,
     TailRoute,
+    _best_place,
+    _better_place,
     _caption_place,
     _curve_hits,
     _Down,
     _edge_point,
     _Fit,
+    _fit_in,
     _Frame,
     _gap_between,
     _hits_box,
+    _is_legal,
+    _Lettering,
     _Limits,
     _Look,
     _look_positions,
+    _overhang_cost,
+    _packing_cost,
     _Place,
+    _place_balloon,
+    _Reads,
     _score_caption,
     _segment_hits_box,
+    _Set,
+    _set_where_it_fits,
     _shares_over,
     _spread_positions,
+    _tail_shapes,
+    _unstruck,
     _within_frame,
 )
 from scenet.solve.choice import QUANTUM
 from scenet.solve.speakers import Bystanders, Speaker
+from scenet.solve.text import Shapes, Typeface, lettered
 
 PANEL = BBox(0.0, 0.0, 600.0, 400.0)
 #: One that starts nowhere near zero, as a panel of a page does.
@@ -409,17 +428,22 @@ class TestABoxWithNobodyToStayNear:
         assert not reached.meets(limits.drawn(moved))
 
 
-OFF_PANEL = """\
-panel: {size: [900, 600]}
-cast: {ann: {reference: alice, at: center}}
+def _thinking(where: str) -> str:
+    return f"""\
+panel: {{size: [900, 600]}}
+cast: {{ann: {{reference: alice, at: center}}}}
 script:
-  - say: {by: zoe, off_panel: left, kind: thought, text: "Is anybody there?"}
-  - caption: {text: "Nobody was."}
+  - say: {{by: {where}, kind: thought, text: "Is anybody there?"}}
+  - caption: {{text: "Nobody was."}}
 """
 
 
-class TestAVoiceOffPanel:
-    def test_has_the_tail_tried_that_is_drawn(self, monkeypatch: pytest.MonkeyPatch):
+OFF_PANEL = _thinking("zoe, off_panel: left")
+
+
+@pytest.mark.parametrize("source", [_thinking("ann"), OFF_PANEL], ids=["in the panel", "off it"])
+class TestATailTried:
+    def test_is_the_one_drawn(self, source: str, monkeypatch: pytest.MonkeyPatch):
         """In its own kind and type size, which say how wide a tail is and what it is made of."""
         routed: list[float] = []
         tried: list[tuple[BalloonKind, float]] = []
@@ -435,11 +459,398 @@ class TestAVoiceOffPanel:
 
         monkeypatch.setattr(balloons, "route_tail", routing)
         monkeypatch.setattr(balloons, "_tail_shapes", shaping)
-        core = scenet.compile_panel(OFF_PANEL).core
+        core = scenet.compile_panel(source).core
         size = core.balloons[0].font_size
         assert routed == pytest.approx([size] * len(routed))
         assert {kind for kind, _ in tried} == {BalloonKind.THOUGHT}
         assert [em for _, em in tried] == pytest.approx([size] * len(tried))
+
+
+SAID = SayEvent(by="a", text="Who is it?")
+
+
+def _placed(scene: Any, at: _Set | None = None) -> _Set:
+    """One line of `a`, placed as packed lettering is: no better place is looked for."""
+    return _place_balloon(
+        scene,
+        _Fit(everywhere=True, packed=True),
+        SAID,
+        identifier="b0",
+        order=0,
+        down=_Down(),
+        lettering=_Lettering.of(SAID, 20.0),
+        at=at,
+    )[1]
+
+
+def _full_scene(**given: Any) -> Any:
+    return _scene(limits=_Limits(), shapes=Shapes(Typeface()), **given)
+
+
+class TestOneBalloon:
+    def test_has_its_tail_bent_inside_the_panel(self, monkeypatch: pytest.MonkeyPatch):
+        framed: list[Any] = []
+        route_tail = balloons.route_tail
+
+        def routing(*args: Any, **named: Any) -> TailRoute:
+            framed.append(named.get("frame"))
+            return route_tail(*args, **named)
+
+        monkeypatch.setattr(balloons, "route_tail", routing)
+        scene = _full_scene()
+        _placed(scene)
+        assert framed
+        assert all(frame is scene.frame for frame in framed)
+
+    def test_pays_for_a_tail_over_a_face_on_top_of_the_rest(self, monkeypatch: pytest.MonkeyPatch):
+        """So of two such places, the better is still the better."""
+        scores: list[Callable[[BBox], float]] = []
+
+        def keeping(_scene: Any, _fit: Any, _usual: Any, score: Any, **_: Any) -> _Place:
+            scores.append(score)
+            return _Place(BBox(200.0, 100.0, *SIZE), True, 0.0)
+
+        def crossing(crosses: bool) -> None:
+            def asked(*_: object) -> bool:
+                return crosses
+
+            monkeypatch.setattr(balloons, "segment_intersects_circle", asked)
+
+        monkeypatch.setattr(balloons, "_best_place", keeping)
+        monkeypatch.setattr(balloons, "route_tail", _straight)
+        away = Speaker(Circle(550.0, 350.0, 20.0), Point(550.0, 355.0))
+        scene = _full_scene(speakers={**_scene().speakers, "b": away})
+        _placed(scene)
+        (score,) = scores
+        place = BBox(200.0, 100.0, *SIZE)
+        crossing(False)
+        free = score(place)
+        crossing(True)
+        assert free > 0
+        assert score(place) == pytest.approx(free + W_TAIL_FACE)
+
+    def test_moved_to_another_place_is_judged_there(self):
+        """It read well where it was; where it goes, somebody's words are struck out."""
+        block = next(Shapes(Typeface()).of(lettered((SAID,), 0), 20.0))
+        moved = _Place(BBox(200.0, 100.0, *SIZE), False, 0.0)
+        found = _placed(_full_scene(), _Set(block, moved, rebroken=False, reads=_Reads.WELL))
+        assert found.reads is _Reads.STRUCK
+
+
+def _straight(place: BBox, aim: Point, *_: object, **__: object) -> TailRoute:
+    return TailRoute(start=place.centre, end=aim)
+
+
+def test_of_two_shapes_that_read_as_well_the_better_shape_is_kept():
+    text = lettered((SAID,), 0)
+    shapes = Shapes(Typeface())
+    first, *others = shapes.of(text, 20.0)
+    assert others
+
+    def find(_: Any) -> _Place:
+        return _Place(BBox(200.0, 100.0, *SIZE), False, 0.0)
+
+    found = _set_where_it_fits(text, 20.0, shapes, _Fit(breaks=True), find, judge=_unstruck)
+    assert found is not None
+    assert (found.block, found.rebroken, found.reads) == (first, False, _Reads.STRUCK)
+
+
+class TestTheSizeOfThePanel:
+    """Type is set smaller where words have no room, or are drawn over, and for no less."""
+
+    @pytest.mark.parametrize(
+        ("at_its_own", "scale"),
+        [(_Reads.UNPOINTED, 1.0), (_Reads.STRUCK, 0.9), (None, 0.9)],
+        ids=["a tail too short to see", "words struck out", "no room"],
+    )
+    def test_is_kept_but_for_the_words(
+        self, at_its_own: _Reads | None, scale: float, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Smaller, all of it would read well."""
+        tried: list[float] = []
+
+        def laying_out(
+            _scene: Any, fit: _Fit, *, better_than: _Reads | None, **_: Any
+        ) -> tuple[Any, _Reads] | None:
+            tried.append(fit.scale)
+            if fit.scale != 1.0:
+                return fit.scale, _Reads.WELL
+            if at_its_own is None:
+                raise BalloonPlacementError("no room")
+            return None if better_than is not None else (fit.scale, at_its_own)
+
+        monkeypatch.setattr(balloons, "_lay_out", laying_out)
+        assert _fit_in(_scene(), size=20.0, caption_size=18.0, may_shrink=True) == scale
+        assert min(tried) == scale
+
+
+def test_lettering_meets_over_any_area_at_all():
+    """Half a square unit is enough, of a burst over a burst or of either over a box."""
+    down = _Down()
+    down.add(BBox(100.0, 100.0, 50.0, 50.0), BBox(90.0, 90.0, 70.0, 70.0))
+    onto_the_box = BBox(50.0, 50.0, 51.0, 50.5)
+    onto_the_burst = BBox(50.0, 50.0, 41.0, 40.5)
+    clear = BBox(0.0, 0.0, 10.0, 10.0)
+    assert down.meets(onto_the_burst)
+    assert not down.meets(clear)
+    assert down.struck_by(clear, onto_the_box)
+    assert down.struck_by(onto_the_burst, clear)
+    assert not down.struck_by(clear, onto_the_burst)
+
+
+def test_boxes_that_overlap_at_all_are_not_both_placed():
+    there = BBox(100.0, 100.0, 50.0, 50.0)
+    assert not _is_legal(BBox(50.0, 100.0, 50.01, 50.0), {}, PANEL, [there])
+    assert _is_legal(BBox(50.0, 100.0, 50.0, 50.0), {}, PANEL, [there])
+
+
+@pytest.mark.parametrize("bend", [0.1, 40.0], ids=["barely", "well"])
+def test_a_tail_bent_the_other_way_is_the_mirror_image(bend: float):
+    """What it is drawn over goes round the outside of the bend, whichever side that is."""
+
+    def drawn(side: float) -> list[set[tuple[float, float]]]:
+        route = TailRoute(
+            Point(100.0, 300.0), Point(300.0, 300.0), control=Point(200.0, 300.0 + side * bend)
+        )
+        shapes = _tail_shapes(PLACED, route, kind=BalloonKind.SPEECH, em=20.0)
+        return [
+            {(round(at.x, 6), round(side * (at.y - 300.0), 6)) for at in shape} for shape in shapes
+        ]
+
+    assert drawn(1.0) == drawn(-1.0)
+
+
+class TestTheSpikesOfAShout:
+    """Nothing where they break no hard rule, and more than all the rest where they do."""
+
+    @staticmethod
+    def _cost(candidate: BBox, overhang: tuple[float, float], *faces: Circle) -> float:
+        return _overhang_cost(
+            candidate,
+            {},
+            PANEL,
+            [],
+            _Limits(overhang=overhang),
+            bystanders=Bystanders(faces=faces),
+        )
+
+    @pytest.mark.parametrize("overhang", [(1.0, 0.0), (0.0, 1.0)], ids=["across", "down"])
+    def test_cut_by_the_edge(self, overhang: tuple[float, float]):
+        assert self._cost(BBox(0.0, 0.0, *SIZE), overhang) == W_CUT
+        assert self._cost(BBox(50.0, 50.0, *SIZE), overhang) == 0.0
+
+    def test_over_a_bystanders_face(self):
+        beside = BBox(100.0, 100.0, *SIZE)
+        face = Circle(beside.right + 15.0, beside.centre.y, 10.0)
+        assert self._cost(beside, (10.0, 0.0), face) == W_CUT
+        assert self._cost(beside, (4.0, 0.0), face) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "touched"), [(950.0, 480.0, 0.0), (701.0, 480.0, 0.75), (950.0, 303.0, 0.25)]
+)
+def test_a_frame_away_from_zero_has_its_sides_where_they_are(x: float, y: float, touched: float):
+    assert _Frame(ELSEWHERE).sides_touched(BBox(x, y, *SIZE), 4.0) == touched
+
+
+class TestAFrameWithAHollow:
+    """No panel has one today. The nearest side is still the one a tail ends on."""
+
+    #: The panel with its right half cut out but for a strip at the far right.
+    FRAME = _Frame(
+        PANEL,
+        [
+            (0.0, 0.0),
+            (300.0, 0.0),
+            (300.0, 350.0),
+            (500.0, 350.0),
+            (500.0, 0.0),
+            (600.0, 0.0),
+            (600.0, 400.0),
+            (0.0, 400.0),
+        ],
+    )
+
+    def test_a_line_to_the_side(self):
+        met = _edge_point(BBox(100.0, 90.0, 40.0, 20.0), Side.RIGHT, self.FRAME)
+        assert met == Point(300.0, 100.0)
+
+    def test_a_line_to_a_mouth_outside(self):
+        met = _within_frame(Point(100.0, 100.0), Point(700.0, 100.0), self.FRAME)
+        assert met == Point(300.0, 100.0)
+
+
+class TestAPlaceAnywhereInThePanel:
+    """Where none of the usual places is free, one is looked for all over the panel."""
+
+    USUAL = BBox(-500.0, 0.0, *SIZE)
+
+    def _found(self, down: _Down, direction: Direction = Direction.LTR) -> _Place:
+        found = _best_place(
+            _scene(),
+            _Fit(everywhere=True),
+            [self.USUAL],
+            lambda place: 2.0 if PANEL.contains(place) else math.inf,
+            down=down,
+            limits=_Limits(direction=direction),
+            tail=None,
+        )
+        assert found is not None
+        return found
+
+    @pytest.mark.parametrize("direction", list(Direction))
+    def test_is_tried_from_the_side_reading_starts(self, direction: Direction):
+        place = self._found(_Down(), direction)
+        assert (place.clear, place.cost) == (True, 2.0)
+        edge = 0.0 if direction is Direction.LTR else 600.0 - SIZE[0]
+        assert place.box.x == edge
+
+    def test_has_no_tail_tried_where_it_may_not_be(self):
+        tried: list[BBox] = []
+
+        def tail(place: BBox) -> list[tuple[Point, ...]]:
+            tried.append(place)
+            return []
+
+        _best_place(
+            _scene(limits=_Limits()),
+            _Fit(everywhere=True, packed=True),
+            [self.USUAL],
+            lambda place: 2.0 if PANEL.contains(place) else math.inf,
+            down=_Down(),
+            limits=_Limits(),
+            tail=tail,
+        )
+        assert tried
+        assert self.USUAL not in tried
+
+    def test_costs_more_where_words_are_struck_out(self):
+        """Every place is: a burst fills the panel."""
+        down = _Down()
+        down.add(BBox(0.0, 0.0, 0.0, 0.0), PANEL)
+        place = self._found(down)
+        assert (place.clear, place.cost) == (False, 2.0 + W_STRUCK)
+
+
+def _whole(place: BBox) -> Any:
+    return box(place.x, place.y, place.right, place.bottom)
+
+
+class TestABetterPlace:
+    """Looked for where something is wrong with the usual one, above the speaker's head."""
+
+    USUAL = BBox(250.0, 200.0, *SIZE)
+
+    def _found(
+        self,
+        *,
+        clear: bool = True,
+        score: Callable[[BBox], float] = lambda _: 1.0,
+        length: Callable[[BBox], float] = lambda _: 500.0,
+        hulls: dict[str, Any] | None = None,
+        down: _Down | None = None,
+        options: int = 0,
+    ) -> _Place:
+        def tail(_: BBox) -> list[tuple[Point, ...]]:
+            return []
+
+        def tail_from(place: BBox) -> TailRoute:
+            return TailRoute(start=Point(0.0, 0.0), end=Point(0.0, length(place)))
+
+        return _better_place(
+            _scene(hulls=hulls or {}),
+            "a",
+            _Place(self.USUAL, clear, 1.0),
+            score,
+            down=down or _Down(),
+            limits=_Limits(),
+            tail=tail,
+            tail_from=tail_from,
+            em=20.0,
+            options=options,
+        )
+
+    def test_is_not_looked_for_where_nothing_is(self):
+        found = self._found(score=lambda place: 1.0 if place == self.USUAL else 0.0)
+        assert found.box == self.USUAL
+
+    def test_leaves_the_tail_room_to_be_seen(self):
+        """Nobody is covered and no word struck out: it is the tail alone."""
+        found = self._found(
+            score=lambda place: 9.0 if place == self.USUAL else 1.0,
+            length=lambda place: 0.0 if place == self.USUAL else 500.0,
+        )
+        assert found.box != self.USUAL
+        assert found.others == ()
+
+    def test_keeps_two_bursts_from_meeting(self):
+        """Its tail is long enough to see."""
+        down = _Down()
+        down.add(BBox(0.0, 0.0, 0.0, 0.0), self.USUAL)
+        found = self._found(score=lambda place: 9.0 if place == self.USUAL else 1.0, down=down)
+        assert found.box != self.USUAL
+
+    @pytest.mark.parametrize(("deep", "moved"), [(16.0, True), (15.0, False)])
+    def test_uncovers_the_speaker_from_the_least_share_that_counts(self, deep: float, moved: bool):
+        """Half a unit across and sixteen down, of a box of forty by twenty, is that share."""
+        over = _whole(BBox(self.USUAL.x, self.USUAL.y, 0.5, deep))
+        assert (_shares_over([self.USUAL], [over])[0] >= CLEAR_SHARE) is moved
+        assert (self._found(hulls={"a": over}).box != self.USUAL) is moved
+
+    def test_uncovers_words_though_it_covers_the_speaker(self):
+        """The speaker fills the panel, and the usual place is the cheapest but for the words."""
+        found = self._found(
+            clear=False,
+            score=lambda place: 0.0 if place == self.USUAL else 1.0,
+            hulls={"a": _whole(PANEL)},
+        )
+        assert (found.clear, found.box != self.USUAL) == (True, True)
+
+    def test_a_captions_neighbour_keeps_no_more_than_the_gap(self, monkeypatch: pytest.MonkeyPatch):
+        """A type size is what is kept from another speaker's balloon."""
+        gaps: list[tuple[float, ...]] = []
+
+        def looking(_size: Any, _room: Any, _boxes: Any, kept: Any, _way: Any) -> list[BBox]:
+            gaps.append(tuple(kept))
+            return []
+
+        monkeypatch.setattr(balloons, "_look_positions", looking)
+        for voice in (None, "a", "b"):
+            down = _Down()
+            down.add(BBox(0.0, 0.0, 9.0, 9.0), BBox(0.0, 0.0, 9.0, 9.0), (), voice)
+            self._found(clear=False, down=down)
+        assert gaps == [(GAP,), (GAP,), (20.0, GAP)]
+
+    def test_is_better_itself_whatever_the_next_best_is(self, monkeypatch: pytest.MonkeyPatch):
+        """The next best are for the lines that follow to choose from, once it is."""
+        priced = iter([9.0, 0.5])
+
+        def nearby(_look: _Look, best: _Place, **_: Any) -> _Place:
+            return _Place(best.box, True, next(priced))
+
+        monkeypatch.setattr(_Look, "nearby", nearby)
+        down = _Down()
+        down.add(BBox(0.0, 0.0, 0.0, 0.0), self.USUAL)
+        assert self._found(options=1, down=down).box == self.USUAL
+
+
+class TestPackedLettering:
+    """Priced by how far a box is from where reading starts: down the panel, then across it."""
+
+    @pytest.mark.parametrize("direction", list(Direction))
+    def test_from_the_corner_reading_starts_in(self, direction: Direction):
+        scene = _scene(panel=ELSEWHERE, limits=_Limits(direction=direction))
+
+        def cost(across: float, down: float) -> float:
+            x = 700.0 + across if direction is Direction.LTR else 1300.0 - across - 100.0
+            return _packing_cost(BBox(x, 300.0 + down, 100.0, 40.0), scene, _Fit(packed=True))
+
+        assert cost(0.0, 0.0) == 0.0
+        assert cost(0.0, 100.0) == pytest.approx(W_PACKED * 0.25)
+        assert cost(300.0, 0.0) == pytest.approx(W_PACKED * 0.3 * 0.5)
+
+    def test_and_any_other_is_not(self):
+        assert _packing_cost(BBox(500.0, 300.0, *SIZE), _scene(limits=_Limits()), _Fit()) == 0.0
 
 
 def test_a_caption_set_tight_has_less_margin(monkeypatch: pytest.MonkeyPatch):

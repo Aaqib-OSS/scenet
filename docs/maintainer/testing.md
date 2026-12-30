@@ -797,14 +797,16 @@ and a threshold of 98 would fail the leg once they came back.
 
 Leaving the figures and the words uncovered ([#387](https://github.com/creatoan/scenet/issues/387), [#458](https://github.com/creatoan/scenet/issues/458)) more than doubled the
 file, to 2,932 mutants, and the leg was cut at its four hours with 1,235 tried (run
-`52735880973`): 94 survived. 65 are killed by `tests/test_balloon_places_exactly.py`, among them
-three accepted above, `_edge_point` 31 and `_curve_hits` 2 and 8. These 29 are accepted, numbered
-as in that run; fourteen of them are rows above, three under other numbers.
+`52735880973`): 94 survived. 72 are killed by `tests/test_balloon_places_exactly.py`, among them
+ten accepted above: `_curve_hits` 2 and 8, `_edge_point` 31, and the seven that a frame with a
+hollow tells apart, which no panel has today: `_edge_point` 47, 53, 54, 64 and 66 and
+`_within_frame` 29 and 31, which are 16 and 18 in that run. These 22 are accepted, numbered as in
+that run; seven of them are rows above, one under another number.
 
 | Mutant | Change | Why it cannot change an output |
 |---|---|---|
-| `_edge_point` 29, 34, 47, 53, 54, 57, 60, 64, 66; `_curve_hits` 6; `letter_tone` 5 | as above | As above. |
-| `_within_frame` 16, 18 | `min(points, key=...)` without the key | `_within_frame` 29 and 31 above. |
+| `_edge_point` 29, 34; `_curve_hits` 6; `letter_tone` 5 | as above | As above. |
+| `_edge_point` 57, 60 | what a crossing with no `coords` counts as | A line crosses an outline at points, and each has its `coords`. |
 | `_score_caption` 73 | `default=0.0` to `default=1.0` | `_score_caption` 59 above. |
 | `_segment_hits_box` 1, 2, 3 | one of the four early answers needs another one too | They are a shortcut: a segment wholly on one side of the box has no sample in it. |
 | `_segment_hits_box` 29 | one sample more, past the end | A box that holds a point past the end, and is not wholly on one side of the segment, holds the end too, which is a sample. |
@@ -814,6 +816,45 @@ as in that run; fourteen of them are rows above, three under other numbers.
 | `_Frame.holds` 48 | `bend < 0` to `<= 0` | At 0 the curve comes no nearer than `first * last / (first + last)`, which is never below 0. |
 | `_Frame.holds` 50 | `turn > 0` to `>= 0` | With the bend outside and both ends inside, `turn` is above 0. |
 | `_Frame.holds` 57 | past the slack, or at it | Differs only for a curve exactly a millionth of a unit outside. |
+
+Run [`52782500019`](https://github.com/creatoan/scenet/actions/runs/52782500019) tried the whole file, in six legs, before those tests were there. What
+it found, leg by leg, numbered as in that run:
+
+- `_Fit` to `_tail_shapes`: 35 of 481 survived, and the same tests kill 27. These 8 are accepted.
+
+| Mutant | Change | Why it cannot change an output |
+|---|---|---|
+| `_segment_hits_box` 1, 2, 3, 29 | as above | As above. |
+| `_Fit.type` 1, 4 | the size worked out even at a scale of 1 | It is the size: once itself, and no less than itself or the smallest type. |
+| `_tail_shapes` 38 | `or 1.0` to `or 2.0` | Used only for a tail of no length, whose direction is `(0, 0)` whatever it is divided by. |
+| `_tail_shapes` 71 | `> 0` to `>= 0` | A bend's control point is off the line, on one side or the other. |
+
+- `_score_caption` to `_stop_at_face`: 12 of 539 survived, and the same tests kill 6. The 6 others,
+  `_score_caption` 73 and `_stop_at_face` 35, 46, 47, 52 and 53, are accepted above.
+- `route_tail` to `_lay_out`: 18 of 500 survived, and the same tests kill 7, of which two say
+  when type is set smaller. These 11 are accepted.
+
+| Mutant | Change | Why it cannot change an output |
+|---|---|---|
+| `route_tail` 42, 45, 46, 47, 65; `_curve_hits` 6; `letter_tone` 5 | as above | As above: what `route_tail` divides by cancels, unless it is zero. |
+| `route_tail` 1 | `em=1.0` as the default | Both its callers give the type size. |
+| `_fit_in` 30 | `may_shrink = None` | Read only as true or false. |
+| `_lay_out` 36, 66 | another place looked for where no line follows, or none is looked ahead to | It is kept beside the best, and read only to place the lines that follow. |
+
+- `_put` to `_place_balloon`: 20 of 430 survived, and `tests/test_balloon_places_exactly.py`
+  kills 14. These 6 are accepted.
+
+| Mutant | Change | Why it cannot change an output |
+|---|---|---|
+| `_with_the_rest` 20 | as above | As above. |
+| `_place_balloon` 1 | `options=1` as the default | Only `_put` calls it, and it always says how many. |
+| `_place_balloon` 4, 5 | a mouth inside the frame taken for one outside | The tail then ends where the line to the mouth leaves the frame, or at the mouth when it does not, which is the case. |
+| `_place_balloon` 13, 14 | a tail worked out again each time | The cache only saves work: the same place has the same tail. |
+
+- `_Look` to `_better_place`: 34 of 394 survived, and the same tests kill 28. The 6 others,
+  `_Look.sorted_out` 7, 11 and 20 and `_better_place` 10, 13 and 14, are accepted above.
+- `_gap_between` to `_place_caption`: 42 of 591 survived, and the same tests kill 34. The 8 others,
+  `_edge_point` 29, 34, 57 and 60 and `_Frame.holds` 26, 48, 50 and 57, are accepted above.
 
 **`solve/text.py`** -- triaged twice. The first pass, before kerning, killed 36 of 50
 survivors; most were in `FontMetrics`'s constructor, and survived for a reason worth knowing:
@@ -869,6 +910,58 @@ numbered as in that run:
 
 `FontMetrics._drawing` 12 and 13 are left, and not accepted: they change what a letter is drawn as
 when a damaged font's index stops short of its glyph, which is nothing at all today.
+
+Run [`52782500019`](https://github.com/creatoan/scenet/actions/runs/52782500019) tried the whole file, in four legs, before those tests were there. What
+it found, leg by leg, numbered as in that run:
+
+- `Styled` to `_Measured`: 60 of 1,325 survived, and `tests/test_font_counts_exactly.py` kills 31,
+  with a legacy `kern` table written as only one tool writes it, parts nested to the bound and
+  charstrings that call each other. These 29 are accepted.
+
+| Mutant | Change | Why it cannot change an output |
+|---|---|---|
+| `_x_advance` 5; `_pair_table` 6, 9, 10; `_legacy_kerning` 14, 17, 27, 37, 40, 43, 48, 51, 54, 60 | as above | As above, those of `_legacy_kerning` under other numbers. |
+| `_uint` 5, `_count_cmap` 27 | `int.from_bytes(..., "big")` with the byte order left out | Big-endian is the default since Python 3.11, and the floor is 3.12. |
+| `_count_glyphs` 60, 61 | the ranges end 4 or 6 bytes early | A record is 6 bytes or more, or 8 where the ends are of 3: the last still starts before the end. |
+| `_count_pairs` 78 | a format OpenType has not is asked for its pairs | `_pair_table` knows formats 1 and 2, and answers `None`. |
+| `_count_pairs` 82 | `classes=None` | Read only as true or false. |
+| `_count_legacy` 3, 4 | a table of exactly 8 bytes read by the short header | It ends where its header does: no subtable is counted either way. |
+| `_count_groups` 19 | `max(0, ...)` to `max(1, ...)` | Divided by 12, 1 is 0 too. |
+| `_count_sequences` 64 | five bytes looked at for four | Only the fourth is read, and whether there are four. |
+| `_Expansion._glyph` 8, `_Measured.execute` 25 | `_within` asked with a 1 for a 0 | Neither one point nor one level is past a bound. |
+| `_Expansion._outline` 32 | the height starts at 1 | A composite has a part, which makes it 1 at least. |
+| `_Measured.__init__` 27 | `running` starts at 1 | Each charstring counts one for itself, so what is refused for this is refused at its end. |
+| `_Measured.execute` 4 | the length divided by 8 and not rounded down | It differs by less than one token, for a charstring of the bound's length: one whose every token takes eight bytes, and none does. |
+
+- `FontMetrics` to `_added`: 76 of 639 survived, and the tests of `tests/test_font_exactly.py` and
+  `tests/test_font_counts_exactly.py` kill 47. These 27 are accepted, and `FontMetrics._drawing` 12
+  and 13 are the two left above.
+
+| Mutant | Change | Why it cannot change an output |
+|---|---|---|
+| `FontMetrics._open` 51; `FontMetrics._composed` 10; `FontMetrics.glyph_outlines` 4, 7, 10; `FontMetrics.unbounded` 4, 5; `_number` 6, 7, 12; `Typeface.face` 4; `_words` 4, 20; `_keep_marks_with_their_words` 8, 11, 13; `candidate_measures` 16, 18 | as above | As above. |
+| `FontMetrics._raw_advance` 3, 5, 17, 19 | the default for a glyph with no advance | Every glyph the character map names has one, as above. |
+| `FontMetrics._raw_advance` 13 | the plain space looked up as the other spaces are | They are given its advance, so it is given its own. |
+| `FontMetrics.letters` 10, 20, 21 | a letter alone, or none, tried for marks | With no mark after it, it is itself. |
+| `_added` 4 | `>=` to `>` | Of two numbers of one size, either may be taken for the larger: what rounding lost is the same. |
+
+- `_summed` to `_Runs`: 21 of 254 survived, and `tests/test_text.py` kills 12. These 9 are
+  accepted.
+
+| Mutant | Change | Why it cannot change an output |
+|---|---|---|
+| `_Runs.width` 1, 2, 13, 19, 43 | what was summed before is not found, or is summed again | It only saves work: the same steps are added in the same order. |
+| `_Runs.breaks` 1; `_Runs.__init__` 55 | the lines of the last measure forgotten when it is asked for again, or before there is any | As above. |
+| `_Runs._fit` 39, 55 | `>=` to `>` | `_added` 4 above, written out in the loop. |
+
+- `layout_text` to `balloon_size`: 8 of 209 survived, and `tests/test_text.py` kills 3, of which two
+  lost the italics of a line broken otherwise than in its best shape. These 5 are accepted.
+
+| Mutant | Change | Why it cannot change an output |
+|---|---|---|
+| `line_breaks` 8 | the line height taken from the regular face | As `layout_text` 16 above. |
+| `line_breaks` 26 | `runs=()` left out | `()` is its default. |
+| `line_breaks` 71, 85, 89 | a block cut into its faces before it is scored | The score reads no face, and only the block chosen is kept. |
 
 **`solve/page.py`** -- triaged: of the 49 survivors, 26 are killed by tests in
 `tests/test_page_solver.py`, which call the solver's pieces directly at the edges each one
