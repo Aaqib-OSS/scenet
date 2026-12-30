@@ -23,8 +23,8 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import UnexpectedToolError
 
 import scenet
+import scenet.checks
 import scenet.cli
-import scenet.diagnostics
 import scenet.mcp
 import scenet.pipeline
 from scenet.cli import (
@@ -65,7 +65,7 @@ def _raise(error: BaseException) -> Callable[..., Any]:
 #: arguments that reach it.
 _ENTRY: dict[str, tuple[str, Callable[[Path, Path], list[str]]]] = {
     "build": ("scenet.cli.pipeline.compile", lambda source, _tmp: ["build", str(source)]),
-    "check": ("scenet.diagnostics.diagnose_file", lambda source, _tmp: ["check", str(source)]),
+    "check": ("scenet.checks.checked", lambda source, _tmp: ["check", str(source)]),
     "schema": (
         "scenet.schema.panel_schema",
         lambda _source, tmp: ["schema", "-o", str(tmp / "s.json")],
@@ -309,17 +309,17 @@ class TestAFileTheSystemWillNotTouch:
     def test_a_source_that_vanishes_before_check_reads_it(
         self, panel: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ):
-        diagnose_file = scenet.diagnostics.diagnose_file
+        check = scenet.checks.checked
 
         def vanish_then_check(source: Path, **options: Any) -> Any:
             source.unlink()
-            return diagnose_file(source, **options)
+            return check(source, **options)
 
-        monkeypatch.setattr(scenet.diagnostics, "diagnose_file", vanish_then_check)
+        monkeypatch.setattr("scenet.checks.checked", vanish_then_check)
         assert main(["check", str(panel)]) == 1
         err = capsys.readouterr().err
         assert "Traceback" not in err
-        assert err.startswith(f"scenet: {panel}: ")
+        assert err.startswith(f"{panel}:1:1: file-read: ")
 
     def test_check_on_a_folder(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]):
         folder = tmp_path / "folder.panel.yaml"
@@ -327,7 +327,7 @@ class TestAFileTheSystemWillNotTouch:
         assert main(["check", str(folder)]) == 1
         err = capsys.readouterr().err
         assert "Traceback" not in err
-        assert err.startswith(f"scenet: {folder}: ")
+        assert err.startswith(f"{folder}:1:1: file-read: ")
 
     def test_a_closed_pipe_ends_quietly(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
