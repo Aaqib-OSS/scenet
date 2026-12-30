@@ -34,6 +34,8 @@ place, and nothing could tell.
 """
 
 import hashlib
+import threading
+from collections import OrderedDict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import chain
@@ -65,8 +67,8 @@ from scenet.limits import (
     OUTLINE_CORNERS_PER_CONTRACT,
     PUPPET_SMALLEST,
 )
-from scenet.paths import Folder, NamedFileError, NotBesideError, read_model
-from scenet.safe_yaml import echo_few, echo_quoted
+from scenet.paths import FileFault, Folder, NamedFileError, NotBesideError, model_of, read_relative
+from scenet.safe_yaml import echo_few, echo_quoted, is_json_file
 
 __all__ = [
     "CONTRACT_RULE",
@@ -248,9 +250,10 @@ class ArtworkContract(_Strict):
         """Which figures the picture draws, as a message says it.
 
         Their names, or, of a contract read from disk, where they are: it may be any file the
-        document reached, and no message quotes what one holds.
+        document reached, and no message quotes what one holds. One that declares no figure has
+        none to look at.
         """
-        if self._read_from.disk is not None:
+        if self._read_from.disk is not None and self.figures:
             return (
                 f"the figures it draws are under `figures` in {echo_quoted(self._read_from.disk)}"
             )
@@ -327,6 +330,22 @@ class LoadedContract:
     sha256: str
 
 
+#: How many contracts are remembered once checked, the longest unused forgotten first. The one
+#: with the most corners takes some 12 MiB.
+REMEMBERED_CONTRACTS = 8
+
+#: The most characters one is remembered with: its figures' names, or a fault's message and the
+#: keys that lead to it. A key is as long as its file, 8 MiB, and may take four times that kept.
+REMEMBERED_CHARACTERS = 100_000
+
+#: What checking a contract found, by how it is written, whether a message may quote it, and the
+#: digest of its bytes. Nothing in it is of the document that names the picture. Of a fault,
+#: pydantic's own account is not kept: the first to meet it is raised from that, which holds all
+#: that was read, several times the size of a good contract.
+_remembered: OrderedDict[tuple[bool, bool, str], ArtworkContract | FileFault] = OrderedDict()
+_remembered_lock = threading.Lock()
+
+
 def contract_path(image: str) -> str:
     """Where a picture's contract is: beside it, its extension replaced.
 
@@ -367,7 +386,7 @@ def load_contract(
             it too: not text, not YAML, a key written twice or unknown, a value out of
             place, or a size that is not the picture's.
     """
-    path, (contract, text, data) = _either_contract(contract_path(image.href), base, loc)
+    path, (contract, data) = _either_contract(contract_path(image.href), base, loc)
     if contract.size != (image.width, image.height):
         width, height = contract.size
         # Read from disk, the contract may be any file the document reached: what it says
@@ -383,7 +402,7 @@ def load_contract(
             "coordinate in it",
             file=path,
             inner=("size",),
-            region=locate(text, ("size",)),
+            region=locate(data.decode(), ("size",)),
             loc=loc,
         )
     if not isinstance(base, Mapping):
@@ -393,7 +412,7 @@ def load_contract(
 
 def _either_contract(
     path: str, base: Folder | None, loc: tuple[str | int, ...]
-) -> tuple[str, tuple[ArtworkContract, str, bytes]]:
+) -> tuple[str, tuple[ArtworkContract, bytes]]:
     """The contract beside a picture in YAML, or else in JSON, and the path it was read at.
 
     Not there in either, the fault is the YAML one's, the name the reference gives.
@@ -410,12 +429,53 @@ def _either_contract(
 
 def _read_contract(
     path: str, base: Folder | None, loc: tuple[str | int, ...]
-) -> tuple[ArtworkContract, str, bytes]:
-    return read_model(
+) -> tuple[ArtworkContract, bytes]:
+    """The contract at a path, and its bytes: read each time, and checked once.
+
+    Every panel lettered over a picture reads the picture's contract, and the heaviest takes
+    over a second to check, so what the check found is remembered by the file's bytes.
+    """
+    data = read_relative(path, base, what="artwork contract", rule=CONTRACT_RULE, loc=loc)
+    quoted = isinstance(base, Mapping)
+    key = (is_json_file(path), quoted, hashlib.sha256(data).hexdigest())
+    with _remembered_lock:
+        found = _remembered.get(key)
+        if found is not None:
+            _remembered.move_to_end(key)
+    if found is None:
+        try:
+            found = _checked(data, path, quoted=quoted, loc=loc)
+        except ContractError as exc:
+            _remember(key, exc.fault)
+            raise
+        _remember(key, found)
+    elif isinstance(found, FileFault):
+        raise found.error(ContractError, file=path, loc=loc)
+    # Its figures are a plain mapping, so each reader has its own.
+    return found.model_copy(update={"figures": dict(found.figures)}), data
+
+
+def _remember(key: tuple[bool, bool, str], found: ArtworkContract | FileFault) -> None:
+    """Keep what a check found, unless the file wrote so much in it that keeping it is dear."""
+    written = (
+        (found.message, *map(str, found.inner)) if isinstance(found, FileFault) else found.figures
+    )
+    if sum(map(len, written)) > REMEMBERED_CHARACTERS:
+        return
+    with _remembered_lock:
+        _remembered[key] = found
+        while len(_remembered) > REMEMBERED_CONTRACTS:
+            _remembered.popitem(last=False)
+
+
+def _checked(
+    data: bytes, path: str, *, quoted: bool, loc: tuple[str | int, ...]
+) -> ArtworkContract:
+    contract, _ = model_of(
+        data,
         path,
-        base,
         ArtworkContract,
-        what="artwork contract",
+        quoted=quoted,
         error=ContractError,
         holds="size, figures and keep_out",
         unknown_key=(
@@ -424,6 +484,7 @@ def _read_contract(
         ),
         loc=loc,
     )
+    return contract
 
 
 def pictureless(panel: PanelIR) -> PanelSyntaxError:

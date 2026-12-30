@@ -53,6 +53,7 @@ import tomllib
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import BinaryIO, ClassVar
 
@@ -65,6 +66,7 @@ from scenet.errors import (
     PanelSyntaxError,
     RuleViolationError,
     SourceError,
+    apart,
     compiling,
 )
 from scenet.frontends.common import errors_of
@@ -816,6 +818,7 @@ class NamedFileError(PanelSyntaxError):
             as a whole.
         region: The fault's span in the file's text, when it was parsed far enough to find
             it.
+        fault: What is wrong and where in the file, with nothing of the document.
     """
 
     #: What a file of this kind is called in a message, before its path.
@@ -848,6 +851,31 @@ class NamedFileError(PanelSyntaxError):
         super().__init__(
             f"{self.KIND} {echo_quoted(file)}{line}: {message}", rule=self.RULE, loc=loc
         )
+        self.fault = FileFault(message, inner, region)
+
+
+@dataclass(frozen=True, slots=True)
+class FileFault:
+    """What is wrong in a file a document names, and where in it: nothing of the document.
+
+    Whoever reads the file makes the error of it, with what it alone knows: the kind of file,
+    the path the document reaches it by, and where the document names it.
+
+    Attributes:
+        message: What is wrong, without the file's name.
+        inner: Where in the file, in pydantic's `loc` form.
+        region: Where in its text.
+    """
+
+    message: str
+    inner: tuple[str | int, ...] = ()
+    region: Region | None = None
+
+    def error[E: NamedFileError](
+        self, kind: type[E], *, file: str, loc: tuple[str | int, ...]
+    ) -> E:
+        """The error to raise of it, for the document that names the file `file` at `loc`."""
+        return kind(self.message, file=file, inner=self.inner, region=self.region, loc=loc)
 
 
 def read_model[M: BaseModel](
@@ -894,9 +922,53 @@ def read_model[M: BaseModel](
             in a mapping, it names the key and the value.
     """
     data = read_relative(declared, base, what=what, rule=error.RULE, loc=loc, root=root)
-    # Sent with the document, the file is its sender's, and quoting it tells them nothing
-    # they did not have. Read from disk, it may be any file the document reached.
-    quoted = isinstance(base, Mapping)
+    read, text = model_of(
+        data,
+        declared,
+        model,
+        # Sent with the document, the file is its sender's, and quoting it tells them nothing
+        # they did not have. Read from disk, it may be any file the document reached.
+        quoted=isinstance(base, Mapping),
+        error=error,
+        holds=holds,
+        unknown_key=unknown_key,
+        loc=loc,
+        tags=tags,
+    )
+    return read, text, data
+
+
+def model_of[M: BaseModel](
+    data: bytes,
+    declared: str,
+    model: type[M],
+    *,
+    quoted: bool,
+    error: type[NamedFileError],
+    holds: str,
+    unknown_key: str,
+    loc: tuple[str | int, ...] = (),
+    tags: frozenset[str] = frozenset(),
+) -> tuple[M, str]:
+    """Validate the bytes of a YAML file a document names, as :func:`read_model` reads one.
+
+    Args:
+        data: The file.
+        declared: The path as the document writes it.
+        model: What the file holds.
+        quoted: Whether a message may quote the file: it was sent with the document.
+        error: The kind of file, which says how a fault inside it is reported.
+        holds: What its top-level mapping holds, for the message when it is not one.
+        unknown_key: The message for a key the model does not have.
+        loc: Where in the document the file is named.
+        tags: The tags of a tagged union, as :func:`read_model` takes them.
+
+    Returns:
+        What the file declares, and its text.
+
+    Raises:
+        NamedFileError: The error given, for a file that is wrong, located in it.
+    """
     try:
         text = data.decode()
     except UnicodeDecodeError as exc:
@@ -927,7 +999,8 @@ def read_model[M: BaseModel](
     # Its extension keys are nobody's, and its own keys -- its language, its schema -- are
     # not the model's: a file of a later language is that, and nothing else (#357).
     head, raw = split_head(stripped(raw), ASSET_KEYS)
-    later = language_fault(head)
+    with apart():
+        later = language_fault(head)
     if later is not None:
         raise error(
             f"scenet: {later}" if quoted else "its `scenet:` is not a language this Scenet reads",
@@ -937,10 +1010,13 @@ def read_model[M: BaseModel](
             loc=loc,
         )
     try:
-        AssetHead.model_validate(head)
-        return model.model_validate(raw), text, data
+        # What a validator says is of this file, whatever is being compiled.
+        with apart():
+            AssetHead.model_validate(head)
+            return model.model_validate(raw), text
     except ValidationError as exc:
-        first = errors_of(exc)[0]
+        with apart():
+            first = errors_of(exc)[0]
         original = (first.get("ctx") or {}).get("error")
         if isinstance(original, RuleViolationError):
             inner, message = original.loc, str(original)
@@ -975,8 +1051,9 @@ def _unquoted(kind: str, unknown_key: str, inner: tuple[str | int, ...], said: s
 
     A key that is missing is named: the format names it, not the file. A rule a validator
     broke is pydantic's `value_error`, and a value it does not allow. What a number or a count
-    is held to is said: the whole message of an `out_of_range` is a constant of Scenet's, made
-    by `scenet.assets.contract.out_of_range` alone, and never of anything in the file.
+    is held to is said, and what the root joint and `head_top` are: the whole message of an
+    `out_of_range` is a constant of Scenet's, made by `scenet.assets.contract.out_of_range`
+    alone, and never of anything in the file.
     """
     if kind == "out_of_range":
         return said
