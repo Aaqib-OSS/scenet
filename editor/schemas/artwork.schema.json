@@ -15,9 +15,13 @@
           "minItems": 2,
           "prefixItems": [
             {
+              "maximum": 200000000,
+              "minimum": 0,
               "type": "number"
             },
             {
+              "maximum": 200000000,
+              "minimum": 0,
               "type": "number"
             }
           ],
@@ -26,7 +30,8 @@
         },
         "radius": {
           "description": "How far the face reaches, in pixels. Generous is safer than tight: no lettering overlaps this disc, and a tail stops on its edge.",
-          "exclusiveMinimum": 0,
+          "maximum": 200000000,
+          "minimum": 0.001,
           "title": "Radius",
           "type": "number"
         }
@@ -55,14 +60,19 @@
                 "minItems": 2,
                 "prefixItems": [
                   {
+                    "maximum": 200000000,
+                    "minimum": 0,
                     "type": "number"
                   },
                   {
+                    "maximum": 200000000,
+                    "minimum": 0,
                     "type": "number"
                   }
                 ],
                 "type": "array"
               },
+              "maxItems": 2000,
               "minItems": 3,
               "type": "array"
             },
@@ -85,9 +95,13 @@
               "minItems": 2,
               "prefixItems": [
                 {
+                  "maximum": 200000000,
+                  "minimum": 0,
                   "type": "number"
                 },
                 {
+                  "maximum": 200000000,
+                  "minimum": 0,
                   "type": "number"
                 }
               ],
@@ -287,6 +301,7 @@
         "$ref": "#/$defs/ArtworkFigure"
       },
       "description": "Each figure the picture draws, by the name a cast member's `figure` gives it. Every face here is kept clear of lettering, cast or not.",
+      "maxProperties": 200,
       "patternProperties": {
         "^x-": {
           "description": "An extension: a key a tool writes, which Scenet ignores."
@@ -315,17 +330,23 @@
           "minItems": 2,
           "prefixItems": [
             {
+              "maximum": 200000000,
+              "minimum": 0,
               "type": "number"
             },
             {
+              "maximum": 200000000,
+              "minimum": 0,
               "type": "number"
             }
           ],
           "type": "array"
         },
+        "maxItems": 2000,
         "minItems": 3,
         "type": "array"
       },
+      "maxItems": 200,
       "title": "Keep Out",
       "type": "array"
     },
@@ -362,11 +383,13 @@
       "minItems": 2,
       "prefixItems": [
         {
-          "exclusiveMinimum": 0,
+          "maximum": 200000000,
+          "minimum": 1,
           "type": "integer"
         },
         {
-          "exclusiveMinimum": 0,
+          "maximum": 200000000,
+          "minimum": 1,
           "type": "integer"
         }
       ],

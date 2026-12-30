@@ -9,7 +9,8 @@ a set of joint angles and not a drawing. That avoids the combinatorial explosion
 one image per pose per expression per facing direction.
 """
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 from itertools import pairwise
 from pathlib import Path
@@ -19,9 +20,11 @@ from typing import Annotated, Self
 import yaml
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Discriminator,
     Field,
+    PrivateAttr,
     StrictBool,
     StrictFloat,
     Tag,
@@ -42,7 +45,15 @@ from scenet.errors import (
 )
 from scenet.frontends.common import summarise
 from scenet.ir import Text
-from scenet.limits import PUPPET_PARTS, SHAPE_POINTS, SHAPE_POINTS_PER_PUPPET
+from scenet.limits import (
+    ASSET_ENTRIES,
+    PUPPET_ANGLE,
+    PUPPET_LARGEST,
+    PUPPET_PARTS,
+    PUPPET_SMALLEST,
+    SHAPE_POINTS,
+    SHAPE_POINTS_PER_PUPPET,
+)
 from scenet.namespace import ASSET_KEYS, AssetHead, language_fault, split_head, stripped
 from scenet.paths import Folder, NamedFileError, read_model, record_dependency
 from scenet.safe_yaml import echo, echo_names, is_json_file, load
@@ -168,15 +179,124 @@ def _refused(message: str) -> PydanticCustomError:
     return PydanticCustomError("puppet_value", "{said}", {"said": message})
 
 
-def _at_most(values: object, limit: int, said: str) -> object:
-    """Refuse a list longer than `limit`, saying both numbers as every other limit does.
+@dataclass(frozen=True, slots=True)
+class ReadFrom:
+    """Where a puppet or an artwork contract was read, for what a message may say of it.
+
+    Of a file a document named, read from disk, a message says where to look and quotes nothing
+    it holds: the document may have reached any file. No part of what the file declares, so two
+    are always equal, and a puppet read from disk equals the same one sent or built.
+
+    Attributes:
+        disk: The path the document reached it by, or `None` for one that was sent, shipped or
+            built in Python.
+    """
+
+    disk: str | None = field(default=None, compare=False)
+
+
+def out_of_range(bound: str) -> PydanticCustomError:
+    """A number, or a count, past a bound of the format: the bound, and nothing else.
+
+    The one place an `out_of_range` is made. A fault in a file read from disk quotes nothing the
+    file holds, since the document may have reached any file (`scenet.paths.read_model`); this
+    kind alone is said there in its own words. So `bound` is made when a module is imported,
+    from the constants of `scenet.limits`: never from a value, a count or a key of the file.
+    """
+    return PydanticCustomError("out_of_range", "{said}", {"said": bound})
+
+
+def at_most(limit: int, bound: str) -> BeforeValidator:
+    """Refuse a list or a mapping of more than `limit` entries, before reading any of them.
 
     pydantic holds the same bound, which is what puts it in the schema, but only once it has
-    read every entry, and it names no limit.
+    read every entry.
+
+    Args:
+        limit: The most entries it may hold.
+        bound: What the finding says, with `{limit}` where the limit goes.
+
+    Returns:
+        A validator to annotate the collection's type with, beside its `Field(max_length=...)`.
     """
-    if isinstance(values, (list, tuple)) and len(values) > limit:
-        raise _refused(f"{said.format(limit=limit)} in Scenet, and this one {len(values)}")
-    return values
+    said = bound.format(limit=limit)
+
+    def check(value: object) -> object:
+        if isinstance(value, (list, tuple, Mapping)) and len(value) > limit:
+            raise out_of_range(said)
+        return value
+
+    return BeforeValidator(check)
+
+
+def in_range(smallest: float, largest: float) -> BeforeValidator:
+    """Refuse a number outside `smallest` to `largest`, both allowed, by saying the range.
+
+    pydantic holds the same bounds, which is what puts them in the schema, but it says only the
+    one that was passed. What is not a number is left for the field's own type to refuse, `.nan`
+    among it, which is outside no range.
+
+    Args:
+        smallest: The least the number may be.
+        largest: The most it may be.
+
+    Returns:
+        A validator to annotate the number's type with, beside its `Field(ge=..., le=...)`.
+    """
+    said = f"must be from {smallest} to {largest}"
+
+    def check(value: object) -> object:
+        if (
+            isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and (value < smallest or value > largest)
+        ):
+            raise out_of_range(said)
+        return value
+
+    return BeforeValidator(check)
+
+
+#: A coordinate in a puppet's own units, either way from where it is measured.
+_Along = Annotated[
+    StrictFloat,
+    Field(ge=-PUPPET_LARGEST, le=PUPPET_LARGEST),
+    in_range(-PUPPET_LARGEST, PUPPET_LARGEST),
+]
+
+#: A distance in a puppet's own units, which may be nothing.
+_Distance = Annotated[StrictFloat, Field(ge=0, le=PUPPET_LARGEST), in_range(0, PUPPET_LARGEST)]
+
+#: A length in a puppet's own units, which must be more than nothing.
+_Length = Annotated[
+    StrictFloat,
+    Field(ge=PUPPET_SMALLEST, le=PUPPET_LARGEST),
+    in_range(PUPPET_SMALLEST, PUPPET_LARGEST),
+]
+
+#: How far a pose turns a joint, in degrees, either way.
+_Angle = Annotated[
+    StrictFloat,
+    Field(ge=-PUPPET_ANGLE, le=PUPPET_ANGLE),
+    in_range(-PUPPET_ANGLE, PUPPET_ANGLE),
+]
+
+#: The joints one pose turns, and how far.
+_Pose = Annotated[
+    dict[str, _Angle],
+    Field(max_length=ASSET_ENTRIES),
+    at_most(ASSET_ENTRIES, "a pose turns at most {limit} joints in Scenet"),
+]
+
+#: What is said of a puppet whose shapes have too many points between them.
+_TOO_MANY_POINTS = (
+    f"the shapes of a puppet have at most {SHAPE_POINTS_PER_PUPPET} points in all in Scenet"
+)
+
+#: What is said of a landmark too near `head_top` for a shot to crop at.
+_TOO_NEAR_THE_TOP = (
+    f"every landmark below `head_top` must be from {PUPPET_SMALLEST} to {PUPPET_LARGEST}"
+)
 
 
 class Landmark(StrEnum):
@@ -244,7 +364,7 @@ class JointSpec(Strict):
 
     parent: Text | None = None
     """The joint it hangs from. Left out for the root."""
-    offset: tuple[StrictFloat, StrictFloat] = (0.0, 0.0)
+    offset: tuple[_Along, _Along] = (0.0, 0.0)
     """Where it is from its parent in the rest pose, in the puppet's own units."""
 
 
@@ -349,7 +469,7 @@ class BonePart(Painted):
     """The joint the bone starts at."""
     to_joint: Text = Field(alias="to")
     """The joint the bone ends at."""
-    width: StrictFloat = Field(gt=0)
+    width: _Length
     """How thick it is drawn, in the puppet's own units."""
 
     model_config = ConfigDict(
@@ -362,9 +482,9 @@ class BlobPart(Painted):
 
     at: Text
     """The joint it is centred on."""
-    radius: StrictFloat = Field(gt=0)
+    radius: _Length
     """Its radius, in the puppet's own units."""
-    offset: tuple[StrictFloat, StrictFloat] = (0.0, 0.0)
+    offset: tuple[_Along, _Along] = (0.0, 0.0)
     """Where its centre is from that joint, in the puppet's own units."""
 
 
@@ -373,29 +493,18 @@ class ShapePart(Painted):
 
     at: Text
     """The joint it is attached to."""
-    points: tuple[tuple[StrictFloat, StrictFloat], ...] = Field(
-        min_length=3, max_length=SHAPE_POINTS
-    )
+    points: Annotated[
+        tuple[tuple[_Along, _Along], ...],
+        Field(min_length=3, max_length=SHAPE_POINTS),
+        at_most(SHAPE_POINTS, "a shape has at most {limit} points in Scenet"),
+    ]
     """Its corners, in order, each from that joint in the puppet's own units. The last joins
     the first.
     """
     smooth: StrictBool = False
     """Whether its corners are rounded into one closed curve."""
-    offset: tuple[StrictFloat, StrictFloat] = (0.0, 0.0)
+    offset: tuple[_Along, _Along] = (0.0, 0.0)
     """How far the whole outline is moved from that joint, in the puppet's own units."""
-
-    @field_validator("points", mode="before")
-    @classmethod
-    def check_how_many_points(cls, points: object) -> object:
-        """Count its points before reading any.
-
-        Returns:
-            The points, untouched.
-
-        Raises:
-            PydanticCustomError: There are more than `SHAPE_POINTS`.
-        """
-        return _at_most(points, SHAPE_POINTS, "a shape has at most {limit} points")
 
 
 def _kind_of_part(value: object) -> str | None:
@@ -449,7 +558,7 @@ class AnchorSpec(Strict):
 
     joint: Text
     """The joint it rides along with."""
-    offset: tuple[StrictFloat, StrictFloat] = (0.0, 0.0)
+    offset: tuple[_Along, _Along] = (0.0, 0.0)
     """Where it is from that joint, in the puppet's own units, before posing."""
 
 
@@ -505,9 +614,9 @@ class FeatureSpec(Strict):
 
     joint: Text = "head"
     """The joint the feature rides, practically always `head`."""
-    offset: tuple[StrictFloat, StrictFloat] = (0.0, 0.0)
+    offset: tuple[_Along, _Along] = (0.0, 0.0)
     """Where the feature is from that joint, in the puppet's own units, before posing."""
-    size: StrictFloat = Field(default=0.0, ge=0.0)
+    size: _Distance = 0.0
     """How big the feature is drawn, in the puppet's own units: an eye's radius, a brow's or a
     mouth's half-width, a nose's length.
     """
@@ -606,9 +715,9 @@ class FaceSpec(Strict):
 
     joint: Text = "head"
     """The joint the face is centred on: the head, unless the puppet says otherwise."""
-    radius: StrictFloat = Field(gt=0)
+    radius: _Length
     """The face's radius, in the puppet's own units: the circle no balloon covers."""
-    offset: tuple[StrictFloat, StrictFloat] = (0.0, 0.0)
+    offset: tuple[_Along, _Along] = (0.0, 0.0)
     """Where the face's centre is from that joint, in the puppet's own units."""
     features: dict[Feature, FeatureSpec] = Field(default_factory=dict)
     """What is drawn inside the face, by feature. Empty for a plain round head."""
@@ -648,15 +757,19 @@ class PuppetSpec(Strict):
 
     name: Text
     """The name a cast member's `reference` uses."""
-    units_per_head: StrictFloat = Field(gt=0)
+    units_per_head: _Length
     """How many of the puppet's own units one head height is."""
     body_plan: BodyPlan = BodyPlan.HUMAN
     """What kind of body it has, which decides the landmarks and core poses it declares."""
-    landmarks: dict[Landmark, StrictFloat]
-    """Each vertical body landmark, as a distance down from the top of the head, in head
-    units: the crop lines a shot type names.
+    landmarks: dict[Landmark, _Distance]
+    """Each vertical body landmark, as a distance down from the top of the head, in the
+    puppet's own units: the crop lines a shot type names.
     """
-    joints: dict[str, JointSpec]
+    joints: Annotated[
+        dict[str, JointSpec],
+        Field(max_length=ASSET_ENTRIES),
+        at_most(ASSET_ENTRIES, "a puppet has at most {limit} joints in Scenet"),
+    ]
     """The skeleton, by joint name."""
     root: Text = "root"
     """The joint every other one hangs from."""
@@ -666,31 +779,35 @@ class PuppetSpec(Strict):
     # puppet is free to root itself somewhere other than the waist.
     root_landmark: Landmark = Landmark.WAIST
     """The landmark the root joint sits at."""
-    parts: tuple[Part, ...] = Field(default=(), max_length=PUPPET_PARTS)
+    parts: Annotated[
+        tuple[Part, ...],
+        Field(max_length=PUPPET_PARTS),
+        at_most(PUPPET_PARTS, "a puppet has at most {limit} parts in Scenet"),
+    ] = ()
     """The shapes the body is drawn from, back to front."""
-    anchors: dict[str, AnchorSpec] = Field(default_factory=dict)
+    anchors: Annotated[
+        dict[str, AnchorSpec],
+        Field(max_length=ASSET_ENTRIES),
+        at_most(ASSET_ENTRIES, "a puppet has at most {limit} anchors in Scenet"),
+    ] = Field(default_factory=dict)
     """Named attachment points, such as `mouth` and `eyes`, each on a joint."""
     face: FaceSpec
     """Where the face is, and what is drawn in it."""
     gaze: GazeSpec = GazeSpec()
     """Where the puppet's line of sight starts."""
-    poses: dict[str, dict[str, StrictFloat]] = Field(default_factory=dict)
-    """Named poses, each a set of joint angles."""
-    expressions: dict[str, ExpressionSpec] = Field(default_factory=dict)
+    poses: Annotated[
+        dict[str, _Pose],
+        Field(max_length=ASSET_ENTRIES),
+        at_most(ASSET_ENTRIES, "a puppet has at most {limit} poses in Scenet"),
+    ] = Field(default_factory=dict)
+    """Named poses, each a set of joint angles, in degrees."""
+    expressions: Annotated[
+        dict[str, ExpressionSpec],
+        Field(max_length=ASSET_ENTRIES),
+        at_most(ASSET_ENTRIES, "a puppet has at most {limit} expressions in Scenet"),
+    ] = Field(default_factory=dict)
     """Named expressions, each a state of brow, eyes and mouth."""
-
-    @field_validator("parts", mode="before")
-    @classmethod
-    def check_how_many_parts(cls, parts: object) -> object:
-        """Count its parts before reading any.
-
-        Returns:
-            The parts, untouched.
-
-        Raises:
-            PydanticCustomError: There are more than `PUPPET_PARTS`.
-        """
-        return _at_most(parts, PUPPET_PARTS, "a puppet has at most {limit} parts")
+    _read_from: ReadFrom = PrivateAttr(default=ReadFrom())
 
     @field_validator("parts")
     @classmethod
@@ -705,11 +822,30 @@ class PuppetSpec(Strict):
         """
         points = sum(len(part.points) for part in parts if isinstance(part, ShapePart))
         if points > SHAPE_POINTS_PER_PUPPET:
-            raise _refused(
-                f"the shapes of a puppet have at most {SHAPE_POINTS_PER_PUPPET} points in all in "
-                f"Scenet, and these {points}"
-            )
+            raise out_of_range(_TOO_MANY_POINTS)
         return parts
+
+    @field_validator("landmarks")
+    @classmethod
+    def check_each_is_a_length_down(cls, landmarks: dict[Landmark, float]) -> dict[Landmark, float]:
+        """Refuse a landmark a hair below the top: a shot divides by how far down it crops.
+
+        One at the top, or above it, is out of order, which says more; so is `head_top` anywhere
+        but 0.
+
+        Returns:
+            The landmarks, untouched.
+
+        Raises:
+            PydanticCustomError: One is above 0 and less than `PUPPET_SMALLEST`.
+        """
+        if any(
+            0 < down < PUPPET_SMALLEST
+            for landmark, down in landmarks.items()
+            if landmark is not Landmark.HEAD_TOP
+        ):
+            raise out_of_range(_TOO_NEAR_THE_TOP)
+        return landmarks
 
     @model_validator(mode="after")
     def check_landmarks_complete_and_ordered(self) -> Self:
@@ -720,8 +856,7 @@ class PuppetSpec(Strict):
 
         Raises:
             ValueError: A landmark its plan requires is missing, `head_top` is not zero, the
-                values do not increase downward, or the root sits at a landmark it does not
-                declare.
+                values do not increase downward, or the root sits at a landmark it does not declare.
 
         A human's nine are required rather than optional-with-defaults because any shot
         type may crop at any of them, so a person missing one is a puppet that cannot be
@@ -774,8 +909,8 @@ class PuppetSpec(Strict):
             The validated puppet.
 
         Raises:
-            ValueError: The root is undefined or has a parent, a joint names a parent
-                that does not exist, or a joint sits in a cycle.
+            ValueError: The root is undefined or has a parent, another joint has none or
+                names one that does not exist, or a joint sits in a cycle.
 
         Forward kinematics accumulates each joint's transform from its parent's. A
         cycle would make that non-terminating and an orphan would leave a limb with no
@@ -794,6 +929,13 @@ class PuppetSpec(Strict):
             )
 
         for name, joint in self.joints.items():
+            if joint.parent is None and name != self.root:
+                raise _fault(
+                    f"puppet '{echo(self.name)}': joint '{echo(name)}' has no parent, and only "
+                    f"the root joint, '{echo(self.root)}', has none",
+                    "joints",
+                    name,
+                )
             if joint.parent is not None and joint.parent not in self.joints:
                 raise _fault(
                     f"puppet '{echo(self.name)}': joint '{echo(name)}' names unknown "
@@ -803,20 +945,24 @@ class PuppetSpec(Strict):
                     "parent",
                 )
 
-        # Every joint must reach the root, which rules out both cycles and orphans.
+        # Every joint but the root has a parent, so a walk up from one ends at the root or goes
+        # round. A joint already known to reach it ends the walk, so each joint is stepped
+        # through once in all.
+        reach: set[str] = {self.root}
         for name in self.joints:
-            seen: set[str] = set()
+            walked: set[str] = set()
             cursor: str | None = name
-            while cursor is not None:
-                if cursor in seen:
+            while cursor is not None and cursor not in reach:
+                if cursor in walked:
                     raise _fault(
                         f"puppet '{echo(self.name)}': joint '{echo(name)}' sits in a cycle",
                         "joints",
                         name,
                         "parent",
                     )
-                seen.add(cursor)
+                walked.add(cursor)
                 cursor = self.joints[cursor].parent
+            reach |= walked
         return self
 
     @model_validator(mode="after")
@@ -977,13 +1123,14 @@ class PuppetSpec(Strict):
         return next((each for each in below if each in self.landmarks), Landmark.FEET)
 
     def crop_line(self, landmark: Landmark) -> float:
-        """How far below the top of the head a shot that crops at `landmark` cuts, in head units.
+        """How far below the top of the head a shot that crops at `landmark` cuts.
 
         Args:
             landmark: The landmark a shot type names.
 
         Returns:
-            How far below `head_top` the landmark `crop_landmark` gives for it lies.
+            How far below `head_top` the landmark `crop_landmark` gives for it lies, in the
+            puppet's own units.
 
         Example:
             >>> from scenet import Landmark, default_library
@@ -1008,6 +1155,22 @@ class PuppetSpec(Strict):
         """
         return self.total_height / self.units_per_head
 
+    def _without(self, kind: str, wanted: str, names: Iterable[str]) -> str:
+        """What is said of a pose or an expression this puppet does not have.
+
+        The ones it has are named, unless the puppet is a file a document named and was read from
+        disk: it may be any file the document reached, and no message quotes what one holds.
+        """
+        if self._read_from.disk is not None:
+            return (
+                f"puppet file '{echo(self._read_from.disk)}' has no {kind} '{echo(wanted)}'; "
+                f"the ones it has are under `{kind}s` in it"
+            )
+        return (
+            f"puppet '{echo(self.name)}' has no {kind} '{echo(wanted)}'; available: "
+            f"{echo_names(names)}"
+        )
+
     def pose_angles(self, pose: str) -> dict[str, float]:
         """Look up the joint angles for a named pose.
 
@@ -1024,10 +1187,7 @@ class PuppetSpec(Strict):
                 working.
         """
         if pose not in self.poses:
-            raise UnknownPoseError(
-                f"puppet '{echo(self.name)}' has no pose '{echo(pose)}'; available: "
-                f"{echo_names(self.poses)}"
-            )
+            raise UnknownPoseError(self._without("pose", pose, self.poses))
         return self.poses[pose]
 
     def expression_states(self, expression: str) -> ExpressionSpec:
@@ -1055,10 +1215,7 @@ class PuppetSpec(Strict):
             'frown'
         """
         if expression not in self.expressions:
-            raise UnknownExpressionError(
-                f"puppet '{echo(self.name)}' has no expression '{echo(expression)}'; "
-                f"available: {echo_names(self.expressions)}"
-            )
+            raise UnknownExpressionError(self._without("expression", expression, self.expressions))
         return self.expressions[expression]
 
 
@@ -1298,6 +1455,8 @@ def load_puppet_file(
         loc=loc,
         tags=frozenset({"bone", "blob", "shape"}),
     )
+    if not isinstance(base, Mapping):
+        puppet._read_from = ReadFrom(declared)  # pyright: ignore[reportPrivateUsage]  # set by the reader, in the model's own module
     return puppet
 
 

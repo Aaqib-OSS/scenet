@@ -25,12 +25,18 @@ from dataclasses import dataclass, fields
 from scenet.errors import LimitsError
 
 __all__ = [
+    "ASSET_ENTRIES",
     "DOCUMENT_BYTES",
     "FONT_BYTES",
     "IMAGE_BYTES",
     "LIMITS",
     "LIMIT_RULE",
+    "OUTLINE_CORNERS",
+    "OUTLINE_CORNERS_PER_CONTRACT",
+    "PUPPET_ANGLE",
+    "PUPPET_LARGEST",
     "PUPPET_PARTS",
+    "PUPPET_SMALLEST",
     "SHAPE_POINTS",
     "SHAPE_POINTS_PER_PUPPET",
     "WHAT",
@@ -266,6 +272,33 @@ def exceeded(
 PUPPET_PARTS = 200
 SHAPE_POINTS = 200
 SHAPE_POINTS_PER_PUPPET = 2_000
+
+#: The most entries any other list or mapping of a puppet file or an artwork contract holds: a
+#: puppet's joints, anchors, poses and expressions, the joints one pose turns, and a contract's
+#: figures and regions.
+ASSET_ENTRIES = 200
+
+#: The most corners one outline in an artwork contract has, a body or a region, and the most all
+#: of them have between them. A silhouette traced from a mask has many hundreds. Each corner of
+#: them all is read and scored whatever is lettered, some 30 microseconds of it, so the second
+#: keeps the heaviest contract under two seconds or so.
+OUTLINE_CORNERS = 2_000
+OUTLINE_CORNERS_PER_CONTRACT = 100_000
+
+#: The range of every number a puppet file holds, in its own units: a length or a coordinate is
+#: at most the largest, either way, and one that must be more than nothing is at least the
+#: smallest. An artwork contract's radius is at least the smallest too, in pixels.
+#:
+#: The two are chosen together. A shot scales a puppet by the panel's height over the distance
+#: from the top of the head to where it crops, so on the largest panel one length is at most
+#: 10,000 * 100,000 / 0.001 = 10**12 panel units: a double still tells a thousandth of a unit
+#: there. Wide enough for art drawn in the pixels of a poster, and for a figure measured in
+#: heads or in metres.
+PUPPET_LARGEST = 100_000
+PUPPET_SMALLEST = 0.001
+
+#: The most a pose turns one joint, in degrees, either way: a full turn.
+PUPPET_ANGLE = 360
 
 _UNITS = (("GiB", 2**30), ("MiB", 2**20), ("KiB", 2**10))
 
