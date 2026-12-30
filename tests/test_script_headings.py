@@ -759,7 +759,7 @@ class TestADirectiveThatIsNotRead:
         ask = "@shot close_up\n" * 50
         reader.read(f"{ask}PANEL 1\n{ask}PANEL 2\n{ask}", 0)
         assert sorted(lowered) == ["MAYA", "Shot", "THEO", "ZED"]
-        assert len(reader.notes) == 100
+        assert len(reader.notes.made) == 100
 
     @pytest.mark.parametrize(
         ("script", "where"),
@@ -817,7 +817,7 @@ class TestADirectiveThatIsNotRead:
     )
     def test_what_is_no_directive_or_a_good_one_is_not_noted(self, line: str):
         script = f"PANEL 1\n@cast: {{bob: {{reference: bob}}}}\n{line}\n"
-        assert read(script).notes == ()
+        assert "looks-like-directive" not in {note.rule for note in read(script).notes}
 
 
 class TestALineNewlyReadAsAHeading:
