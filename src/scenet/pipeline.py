@@ -9,6 +9,7 @@ import os
 from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
+from functools import partial
 from os import PathLike
 from pathlib import Path
 from typing import Any, Literal
@@ -1710,15 +1711,17 @@ def _hold_to(limits: Limits, document: DocumentIR, text: str, frontend: Frontend
     found = list(exceeded(document.panels, limits, scene=document.form != "panel"))
     if not found:
         return
+    written = document._origins.as_written  # pyright: ignore[reportPrivateUsage]  # carried for the errors raised here
     raise PanelSyntaxError(
         found[0].message,
         rule=LIMIT_RULE,
-        loc=found[0].loc,
+        loc=written(found[0].loc),
         findings=[
             Diagnostic(
                 rule=LIMIT_RULE,
                 message=item.message,
-                path=item.loc,
+                path=written(item.loc),
+                panel=str(item.loc[1]) if item.loc[0] == "panels" and len(item.loc) > 1 else None,
                 # A syntax that cannot place a path -- a comic script -- places it at the
                 # start, as `scenet check` and the MCP server do: a limit is always located.
                 region=(frontend.locate(text, item.loc) if frontend.locate else None)
@@ -1793,13 +1796,16 @@ def _compile_document(
     file, which each panel's notes name.
     """
     alone = document.form == "panel"
+    origins = document._origins  # pyright: ignore[reportPrivateUsage]  # carried for the errors raised here
     for name, panel in document.panels.items():
         try:
             lettering = typeface_for(panel.lettering, base)
         except ScenetError:
             # A font that cannot be read is said where the panel is compiled, in its turn.
             continue
-        with compiling(panel=None if alone else name, prefix=document.path_to(name)):
+        with compiling(
+            panel=None if alone else name, place=partial(origins.where, document.path_to(name))
+        ):
             _every_letter_drawn(panel, _lettered_in(lettering, font), error, font=font)
     library = library or default_library()
     layout = document.layout
@@ -1830,7 +1836,9 @@ def _compile_document(
         frame = frames.get(name)
         # Which panel, and where it is, for every error raised compiling it: the solver
         # knows its own panel and nothing of the document around it.
-        with compiling(panel=None if alone else name, prefix=document.path_to(name)):
+        with compiling(
+            panel=None if alone else name, place=partial(origins.where, document.path_to(name))
+        ):
             if frame is None:
                 panels[name] = _compile_ir(panel, library=library, font=font, base=base)
                 continue
