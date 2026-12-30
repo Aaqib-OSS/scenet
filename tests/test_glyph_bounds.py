@@ -8,11 +8,13 @@ table unread. Nothing here is timed: what fontTools is asked to do is counted, a
 runs away stops the test, which without the bound it would do before its first hour.
 """
 
+import base64
 import copy
 import io
 import itertools
 import pickle
 import struct
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -44,6 +46,7 @@ from scenet.solve.text import (
     MAX_CONTOUR_POINTS,
     MAX_GLYPH_NESTING,
     MAX_GLYPH_WORK,
+    ExtendedOutlinesError,
     FontMetrics,
     TooLargeError,
     Typeface,
@@ -56,6 +59,38 @@ LEVELS = 40
 
 #: A letter the probe draws when a face is read, and one it leaves for later.
 PROBED, LATER = "H", "\u00e9"
+
+
+def _unpacked(packed: str) -> bytes:
+    return zlib.decompress(base64.b85decode(packed))
+
+
+#: fontTools reads the extended outline tables from 4.68. An older one, which the range
+#: admits and Pyodide ships, keeps them as bytes and draws the classic `glyf`.
+READS_EXTENDED = getTableClass("GLYF") is not DefaultTable
+
+# Two small faces, kept as bytes because no fontTools below 4.68 can build them. Each is a
+# face of `_composites(levels=1)` with `glyf`, `maxp` and `hmtx` compiled again as `GLYF`,
+# `MAXP` and `HMTX`, beside an empty `LOCA` that fontTools fills.
+#: The extended tables alone, drawing two triangles.
+EXTENDED_ALONE = _unpacked(
+    "c-n<hO)o=16g~6i)kl0Sh{Uc<1PkILT0#>V#S3jJNR$mP?W3XPr8Keh6D%wwHWn5ZBG!HZ;wM;2_yM(k&djTZM$$"
+    "8xJNMjs=iZq+0|B5FXONg(Ol&SpFNJNu$kRG#CD+q|H)=30Ra7E17efoW$#2M;lCkuPA*Ax(QG`-!!(;RP@oPX><"
+    "U5&y?V=4=<PYTIImgZpz1*);f8~tiXpkXqihh&4H&-}06=hXV+^YNq`_zRAgM5HIcxV@#l(oE1{!YH(9vz<?l%6k"
+    "GKT19Vbr;TT__k-eBl-m?KUKDmt;pl=wF0R!YjBSYdXv9=0)HX2MOL|iT1ZhA=Lo<=ef-HjLvXQR$)HXY#8XW??S"
+    "5aXwbe<wD1}~46+vlgZh4+By~k=L6OoE8^a({JQzIF(n9Z~_@ojzGKs!3)j^nO6d!@WxL>vx>i&e@!l#qvw;(uMJ"
+    "=?M$*gP3{8-Ze7*`#_wtPuw{=F(K%MKCN%<(-93ys{8&-4fXE?>O2DQ4OgB|i~"
+)
+#: The extended tables, drawing two triangles, beside classic ones that draw one.
+EXTENDED_BESIDE_CLASSIC = _unpacked(
+    "c-n<h%Ps^#6g}0|Uh!IxN$f@<L_$2mj35y)=y+rViPwV4XfvUQ4kj5pA7Ei&XX6WefcOBce1JU*i48kRJ5@a<V<O"
+    "y6-MZ)ATld_$T@U~oa0-d7>AAJ3k(ogSShw_cIrGb_6;HHay-?N7B`3yFiwN;MarON8>VhStj(<|MCYO5pCp!{Xf"
+    "XEPUrLxLLJuZnKi3if&$<9dU;0E*Sh}$!++U|b1UZ(xZ70b{eTZ3Wdw-L8xvd4L$nIP^opLdW_<Zt46TjQ+C`><g"
+    "#?hr@!Rn|>9v%8EB5U=<LN5^})`wQYT;$G;xa<#mz<u@BgKOm*P7oOK+H>G<)q^@j)XJj-ODv1gF6k$BFh%J<h6z"
+    "}336|nKY{HQ)g;pV`RQBx?2yRv-x!#NeXbtlc#!tA!rptcQmf*{nvO$n2pt3l$NeX>ShJT8PKV6sDRWij7ItY8as"
+    "BT-<kA|k6@Lr*nphPK5Q)|7Bvf6-0nJavc!Tz)<lsnf{8gTmo&Q!ASxiTL1b&s95Cs`uZ1+f9b)TF>Wu7491e&;R"
+    "w)fG@H0TY&"
+)
 
 #: fontTools builds most of its table classes at run time, so none can be checked.
 tables: Any = otTables
@@ -421,6 +456,43 @@ def test_the_finding_for_variable_composites_is_at_the_key_that_names_them():
     assert finding.message == f"font file 'fonts/b.ttf' {VARC_WORDS}"
 
 
+NEEDS_NEWER = (
+    "has its letters only in the extended `GLYF` table, which needs fontTools 4.68 or later: "
+    "update fontTools, or use a version of the font with a `glyf` table"
+)
+
+
+def _no_class(_tag: str) -> type[DefaultTable]:
+    return DefaultTable
+
+
+@pytest.fixture
+def before_extended_tables(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A fontTools below 4.68, which has no class for `GLYF`: CI runs no suite on one."""
+    monkeypatch.setattr(text, "getTableClass", _no_class)
+
+
+@pytest.mark.usefixtures("before_extended_tables")
+def test_a_face_with_only_the_extended_table_says_which_fonttools_it_needs():
+    with pytest.raises(MalformedAssetError) as raised:
+        Font.from_bytes(EXTENDED_ALONE)
+    assert (raised.value.rule, raised.value.detail) == ("font-file", f"this font {NEEDS_NEWER}")
+
+    (finding,) = diagnose_source(
+        "lettering: {font: {regular: fonts/a.ttf}}\n"
+        "cast: {alice: {reference: alice}}\n"
+        "script: [{say: {by: alice, text: Hello.}}]\n",
+        base={"fonts/a.ttf": EXTENDED_ALONE},
+    )
+    assert (finding.rule, finding.path) == ("font-file", ("lettering", "font", "regular"))
+    assert finding.message == f"font file 'fonts/a.ttf' {NEEDS_NEWER}"
+
+
+@pytest.mark.usefixtures("before_extended_tables")
+def test_a_face_that_also_has_the_classic_table_is_not_refused():
+    assert Font.from_bytes(EXTENDED_BESIDE_CLASSIC)
+
+
 def test_the_same_face_without_the_table_draws_its_own_outline():
     data = _referring(own=True, table=False)
     assert Font.from_bytes(data)
@@ -732,25 +804,19 @@ class TestASoundFace:
         assert "100" in FontMetrics(data=_saved(builder)).outline(PROBED)
 
     def test_the_extended_glyph_table(self):
-        """`GLYF`, with `LOCA`, `MAXP` and `HMTX`, is drawn before `glyf` when a face has it."""
-        font: Any = TTFont(io.BytesIO(_composites(levels=1)))
-        font.getReverseGlyphMap()
-        for name in font.getGlyphOrder():
-            assert font["glyf"][name] is not None
-        for old, new in (("glyf", "GLYF"), ("maxp", "MAXP")):
-            table: Any = newTable(new)
-            table.__dict__.update(
-                {key: value for key, value in font[old].__dict__.items() if key != "tableTag"}
-            )
-            font[new] = table
-        metrics: Any = newTable("HMTX")
-        metrics.metrics = dict(font["hmtx"].metrics)
-        font["HMTX"], font["LOCA"] = metrics, newTable("LOCA")
-        del font["glyf"], font["loca"]
-        font.recalcBBoxes = False
-        out = io.BytesIO()
-        font.save(out)
-        assert FontMetrics(data=out.getvalue()).outline(PROBED).count("Z") == 2
+        """`GLYF`, with `LOCA`, `MAXP` and `HMTX`, is drawn where fontTools reads it."""
+        if not READS_EXTENDED:
+            with pytest.raises(ExtendedOutlinesError):
+                FontMetrics(data=EXTENDED_ALONE)
+            return
+        assert FontMetrics(data=EXTENDED_ALONE).outline(PROBED).count("Z") == 2
+
+    def test_a_face_with_both_glyph_tables_is_drawn_from_the_one_fonttools_reads(self):
+        """Never refused for the table fontTools leaves aside: what is measured is what
+        is drawn, the extended glyph where it is read and the classic one where not."""
+        face = FontMetrics(data=EXTENDED_BESIDE_CLASSIC)
+        face.probe()
+        assert face.outline(PROBED).count("Z") == (2 if READS_EXTENDED else 1)
 
 
 @pytest.mark.parametrize(
@@ -1230,12 +1296,18 @@ def test_print_says_a_damaged_letter_cannot_be_read(work: _Counter):
 
 @pytest.mark.parametrize(
     ("face", "said"),
-    [(_referring, VARC_WORDS), (_composites, "is too large to letter with: a glyph of it ")],
-    ids=["varc", "too-large"],
+    [
+        (_referring, VARC_WORDS),
+        (_composites, "is too large to letter with: a glyph of it "),
+        (lambda: EXTENDED_ALONE, NEEDS_NEWER),
+    ],
+    ids=["varc", "too-large", "extended-alone"],
 )
 def test_a_core_whose_resources_hold_a_refused_face_is_told_why(
-    face: Callable[[], bytes], said: str, work: _Counter
+    face: Callable[[], bytes], said: str, work: _Counter, monkeypatch: pytest.MonkeyPatch
 ):
+    if said == NEEDS_NEWER:
+        monkeypatch.setattr(text, "getTableClass", _no_class)
     font = Font.from_bytes(OTHER_REGULAR.read_bytes())
     built = compile_panel(
         f"cast: {{alice: {{reference: alice}}}}\nscript: [{_say('Hi.')}]", font=font
@@ -1259,8 +1331,9 @@ def _pickled(error: object) -> Any:
     [
         TooLargeError("its letters add up to too much", source=Path("fonts/a.ttf")),
         VariableCompositesError(source=Path("fonts/a.ttf")),
+        ExtendedOutlinesError(source=Path("fonts/a.ttf")),
     ],
-    ids=["too-large", "variable-composites"],
+    ids=["too-large", "variable-composites", "extended-outlines"],
 )
 @pytest.mark.parametrize(
     "again",
@@ -1268,7 +1341,8 @@ def _pickled(error: object) -> Any:
     ids=["copy", "pickle"],
 )
 def test_a_refusal_survives_being_copied(
-    error: TooLargeError | VariableCompositesError, again: Callable[[Any], Any]
+    error: TooLargeError | VariableCompositesError | ExtendedOutlinesError,
+    again: Callable[[Any], Any],
 ):
     other = again(error)
     assert type(other) is type(error)
