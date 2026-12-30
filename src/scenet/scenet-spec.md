@@ -258,7 +258,7 @@ each key's type, default and an example.
 
 | Block | Keys |
 |---|---|
-| (top level) | `scenet`, `$schema`, `meta`, `kind`, `panel`, `camera`, `setting`, `lettering`, `cast`, `staging`, `direction`, `palette`, `page`, `pages`, `panels` |
+| (top level) | `scenet`, `$schema`, `meta`, `language`, `kind`, `panel`, `camera`, `setting`, `lettering`, `cast`, `staging`, `direction`, `palette`, `page`, `pages`, `panels` |
 | `meta` | `title`, `rights`, `identifier`, `creators`, `date` |
 | `meta.creators[]` | `name`, `role` |
 | `panel` | `size`, `margin` |
@@ -809,13 +809,14 @@ frontend, and holds the three to one verdict.
 Every document -- a panel, a scene, a comic script's front matter, a puppet file, an artwork
 contract -- may say a few things of itself at its top: the language it is written in, the schema an
 editor checks it with, and its title, rights and makers. A panel and a scene may also say which
-kind of document they are. None of these is a panel's: beside `panels:`, they are not defaults any
+language their words are in, and which kind of document they are. None of these is a panel's: beside `panels:`, they are not defaults any
 panel inherits, and on a panel under `panels:` each is `unknown-key`.
 
 ```yaml
 scenet: 1
 $schema: https://creatoan.github.io/scenet/schemas/scene.schema.json
 kind: scene
+language: en
 meta:
   title: The wait
   rights: CC BY 4.0
@@ -884,7 +885,7 @@ reads its own, whatever this names. It is written in [the page's example](#a-doc
 ### `meta`
 
 <!-- facts: meta -->
-What the document says of itself: its title, rights, identifier, creators and date. No other key is taken, `x-` ones excepted. None of it reaches an output yet.
+What the document says of itself: its title, rights, identifier, creators and date. No other key is taken, `x-` ones excepted. The SVG of a page and the PDF hold it.
 
 | | |
 |---|---|
@@ -896,14 +897,28 @@ What the document says of itself: its title, rights, identifier, creators and da
 <!-- /facts -->
 
 `meta` takes these keys and no other: any other is `unknown-key`, so a key of your own starts with
-`x-`, as in `meta: {x-tool: draft}`, and is [ignored](#extension-keys). Every key may be left out.
-None of them reaches an output yet: they are kept for the SVG and the PDF, which a later version
-writes them into. It is written in [the page's example](#a-documents-own-keys).
+`x-`, as in `meta: {x-tool: draft}`, and is [ignored](#extension-keys). Every key may be left out. It is written in [the page's example](#a-documents-own-keys).
 
 Every value is text, as everywhere in the language: `title: 1984` is the title `1984`. `true`, a
 list or a mapping where text is expected is `invalid-field`, and so is text of nothing but white
 space or holding a character an SVG cannot. Each text is at most 2,000 characters. Nothing is taken
 from the clock: a document with no `date` has none.
+
+What a document says of itself is written where whoever files it looks:
+
+| Key | In the SVG of a page | In the PDF |
+|---|---|---|
+| `title` | The page's name, *The wait, 2/3*, and `dc:title` | `Title`, which a reader shows in place of the file's name, and `dc:title` |
+| `creators` | Each name, `dc:creator` | `Author`, the names joined by `; `, and `dc:creator` |
+| `rights` | `dc:rights` | `dc:rights` |
+| `identifier` | `dc:identifier` | `dc:identifier` |
+| `date` | `dc:date` | `dc:date`; never the date the file was made, which Scenet does not write |
+
+`dc:` is [Dublin Core](https://www.dublincore.org/specifications/dublin-core/dces/): in the
+`<metadata>` of a page's SVG, and in the PDF's XMP packet. A creator's `role` has no place in either,
+so it is in the Book Core alone, as is everything else here. The SVG of one panel, and a strip, hold
+none of it. In a puppet file or an artwork contract, `meta` is about that file, and reaches no
+output.
 
 ### `meta.title`
 
@@ -919,7 +934,7 @@ The title of the work.
 | Diagnostics | [`invalid-field`](https://creatoan.github.io/scenet/reference/diagnostics.html#invalid-field), [`limit`](https://creatoan.github.io/scenet/reference/diagnostics.html#limit) |
 <!-- /facts -->
 
-The title of the work. A later version writes it into the outputs. It is written in [the page's example](#a-documents-own-keys).
+The title of the work. It names each page, and the PDF. It is written in [the page's example](#a-documents-own-keys).
 
 ### `meta.rights`
 
@@ -1000,7 +1015,7 @@ What they did, in your words: `writer`, `artist`, `letterer`.
 | Diagnostics | [`invalid-field`](https://creatoan.github.io/scenet/reference/diagnostics.html#invalid-field), [`limit`](https://creatoan.github.io/scenet/reference/diagnostics.html#limit) |
 <!-- /facts -->
 
-What that creator did, in your own words. It is written in [the page's example](#a-documents-own-keys).
+What that creator did, in your own words. It is kept in the Book Core. It is written in [the page's example](#a-documents-own-keys).
 
 ### `meta.date`
 
@@ -1019,6 +1034,40 @@ When it was made or published: a year, a month or a day, `2024`, `2024-05` or `2
 A year, `2024`, a month, `2024-05`, or a day, `2024-05-31`, written with or without quotes,
 and only a day the calendar has: `2023-02-29` and `2024-13` are `invalid-field`, as are a
 time of day and `01/05/2024`. It is written in [the page's example](#a-documents-own-keys).
+
+### `language`
+
+<!-- facts: language -->
+The language the document's words are written in, as a BCP 47 tag: `fr`, `pt-BR`, `zh-Hant`. A screen reader pronounces them in it. Left out, no output says one. It says nothing of `scenet`, the version of the Scenet language.
+
+| | |
+|---|---|
+| Where | A `.panel.yaml`; the top of a `.scene.yaml`. In a comic script: the front matter only |
+| Type | text |
+| Default | none |
+| Since | 0.18 |
+| Diagnostics | [`invalid-field`](https://creatoan.github.io/scenet/reference/diagnostics.html#invalid-field), [`limit`](https://creatoan.github.io/scenet/reference/diagnostics.html#limit) |
+| In the gallery | [In its own language](https://creatoan.github.io/scenet/gallery.html#in-its-own-language) |
+<!-- /facts -->
+
+The language your words are written in, for whoever hears them: a screen reader pronounces a French
+balloon as French once the file says `fr`. It changes nothing that is drawn. It is not `scenet`, the
+version of the Scenet language a document is written in.
+
+It is a [BCP 47](https://www.rfc-editor.org/info/bcp47) tag: a code of two or three letters, `fr`,
+then, when it matters, a script, `zh-Hant`, or a region, `pt-BR`. A private one starts with `x-`. It
+is kept as you write it, and no list of languages is looked up, so a code nobody uses is accepted.
+What cannot be a tag is `invalid-field`: `french`, `fr_FR`, a number, a flag, a list. A tag is at most
+100 characters, and a longer one is `limit`. Norwegian needs no quotes: `language: no` is text.
+
+The SVG of a panel, of a page and of a strip says it on its root, as `lang` and `xml:lang`, and the
+PDF in its catalogue, as `/Lang`. The debug overlay and the depth and mask pictures do not. Left out, no output says a language: Scenet does not guess.
+
+The words Scenet writes itself are in English. A name that is all Scenet's, *A page of 3 panels.*,
+says so with `lang="en"`. A description Scenet generated is part of the panel's name, beside your
+own words, and is read in your language: write each panel's
+[`description`](#description) yourself in a comic that is not in English. It is written
+in [the page's example](#a-documents-own-keys).
 
 ### `kind`
 
@@ -5819,7 +5868,8 @@ them at most 200 points, and all its shapes together at most 2 000: more is a fi
 `puppet-file`, and a host cannot change any of the three. The numbers and lists of
 a puppet file have [their own limits](#the-numbers), as do those of an
 [artwork contract](https://creatoan.github.io/scenet/reference/asset_contract.html#artwork-contracts). A document's
-[`meta.creators`](#metacreators) lists at most 100 creators, a `limit` finding past it.
+[`meta.creators`](#metacreators) lists at most 100 creators, and its
+[`language`](#language) is at most 100 characters, each a `limit` finding past it.
 
 A file is refused by its size before a byte of it is read: a picture, a font, a puppet file or an
 artwork contract larger than its bound is a finding of the file's own rule (`image-file`,
@@ -7583,7 +7633,7 @@ No document gives it on purpose. The checks before the solver find every fault k
 |---|---|
 | Level | error |
 | Says | A size, a count or a length is past the language's limit |
-| Keys | [`caption.text`](https://creatoan.github.io/scenet/reference/language/script.html#captiontext), [`cast`](https://creatoan.github.io/scenet/reference/language/cast.html#cast), [`description`](https://creatoan.github.io/scenet/reference/language/description.html#description), [`lettering.font`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfont), [`lettering.font.bold_italic`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfontbold_italic), [`lettering.font.display`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfontdisplay), [`lettering.font.italic`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfontitalic), [`lettering.font.regular`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfontregular), [`meta.creators`](https://creatoan.github.io/scenet/reference/language/document.html#metacreators), [`meta.creators[].name`](https://creatoan.github.io/scenet/reference/language/document.html#metacreatorsname), [`meta.creators[].role`](https://creatoan.github.io/scenet/reference/language/document.html#metacreatorsrole), [`meta.identifier`](https://creatoan.github.io/scenet/reference/language/document.html#metaidentifier), [`meta.rights`](https://creatoan.github.io/scenet/reference/language/document.html#metarights), [`meta.title`](https://creatoan.github.io/scenet/reference/language/document.html#metatitle), [`page.size`](https://creatoan.github.io/scenet/reference/language/page.html#pagesize), [`pages`](https://creatoan.github.io/scenet/reference/language/page.html#pages), [`panel.size`](https://creatoan.github.io/scenet/reference/language/panel.html#panelsize), [`panels`](https://creatoan.github.io/scenet/reference/language/scene.html#panels), [`say.text`](https://creatoan.github.io/scenet/reference/language/script.html#saytext), [`script`](https://creatoan.github.io/scenet/reference/language/script.html#script), [`setting.image`](https://creatoan.github.io/scenet/reference/language/setting.html#settingimage), [`sfx.text`](https://creatoan.github.io/scenet/reference/language/script.html#sfxtext) |
+| Keys | [`caption.text`](https://creatoan.github.io/scenet/reference/language/script.html#captiontext), [`cast`](https://creatoan.github.io/scenet/reference/language/cast.html#cast), [`description`](https://creatoan.github.io/scenet/reference/language/description.html#description), [`language`](https://creatoan.github.io/scenet/reference/language/document.html#language), [`lettering.font`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfont), [`lettering.font.bold_italic`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfontbold_italic), [`lettering.font.display`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfontdisplay), [`lettering.font.italic`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfontitalic), [`lettering.font.regular`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfontregular), [`meta.creators`](https://creatoan.github.io/scenet/reference/language/document.html#metacreators), [`meta.creators[].name`](https://creatoan.github.io/scenet/reference/language/document.html#metacreatorsname), [`meta.creators[].role`](https://creatoan.github.io/scenet/reference/language/document.html#metacreatorsrole), [`meta.identifier`](https://creatoan.github.io/scenet/reference/language/document.html#metaidentifier), [`meta.rights`](https://creatoan.github.io/scenet/reference/language/document.html#metarights), [`meta.title`](https://creatoan.github.io/scenet/reference/language/document.html#metatitle), [`page.size`](https://creatoan.github.io/scenet/reference/language/page.html#pagesize), [`pages`](https://creatoan.github.io/scenet/reference/language/page.html#pages), [`panel.size`](https://creatoan.github.io/scenet/reference/language/panel.html#panelsize), [`panels`](https://creatoan.github.io/scenet/reference/language/scene.html#panels), [`say.text`](https://creatoan.github.io/scenet/reference/language/script.html#saytext), [`script`](https://creatoan.github.io/scenet/reference/language/script.html#script), [`setting.image`](https://creatoan.github.io/scenet/reference/language/setting.html#settingimage), [`sfx.text`](https://creatoan.github.io/scenet/reference/language/script.html#sfxtext) |
 | Since | 0.14 |
 
 **Why it happens.** Every size, count and length in the language has a limit, generous for real comics: a panel or a page at most a metre on a side, fifty cast members in a panel, a hundred lines in its script, two thousand characters in a text, ten thousand panels and a thousand pages in a document, and the bytes and pixels of the files a document names. Without them one line could make the compiler work without end: rain over a panel a million units wide was a hundred million streaks. The finding says which limit, and the value past it; the language reference lists them all.
@@ -11645,6 +11695,21 @@ The panel schema follows, its `Identifier` pattern shortened. Conforming to a sc
         ]
       }
     },
+    "language": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "pattern": "^(?:[A-Za-z]{2,3}(?:-[A-Za-z]{3}){0,3}(?:-[A-Za-z]{4})?(?:-(?:[A-Za-z]{2}|[0-9]{3}))?(?:-(?:[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3}))*(?:-[0-9A-WY-Za-wy-z](?:-[A-Za-z0-9]{2,8})+)*(?:-[Xx](?:-[A-Za-z0-9]{1,8})+)?|[Xx](?:-[A-Za-z0-9]{1,8})+)$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The language the document's words are written in, as a BCP 47 tag: `fr`, `pt-BR`, `zh-Hant`. A screen reader pronounces them in it. Left out, no output says one. It says nothing of `scenet`, the version of the Scenet language.",
+      "title": "Language"
+    },
     "lettering": {
       "anyOf": [
         {
@@ -11670,7 +11735,7 @@ The panel schema follows, its `Identifier` pattern shortened. Conforming to a sc
         }
       ],
       "default": null,
-      "description": "What the document says of itself: its title, rights, identifier, creators and date. No other key is taken, `x-` ones excepted. None of it reaches an output yet."
+      "description": "What the document says of itself: its title, rights, identifier, creators and date. No other key is taken, `x-` ones excepted. The SVG of a page and the PDF hold it."
     },
     "palette": {
       "anyOf": [
@@ -12375,7 +12440,7 @@ A margin keeps the lettering in, while the actors may bleed off the edge.
 #
 # Its top says what it is: a panel of language 1, checked in an editor with the published
 # schema, and `meta:`, what it says of itself: its title, its rights, what identifies it,
-# who made it and when. None of that reaches an output yet.
+# who made it and when. The PDF says all of that; one panel's SVG says none of it.
 
 scenet: 1
 $schema: https://creatoan.github.io/scenet/schemas/panel.schema.json
@@ -16287,4 +16352,54 @@ PANEL 2
 @cast: {MAYA: {pose: hands_on_hips}, THEO: {}}
 They look at each other.
 NO COPY
+```
+
+## In its own language
+
+A French page that says it is French, and whose it is: the language a screen reader pronounces it in, and its title, makers and rights in the page and the PDF.
+
+`79-in-its-own-language.scene.yaml`
+
+```yaml
+# `language` says which language the words are written in, as a tag: `fr`, `pt-BR`. A screen
+# reader then pronounces them in it, and the PDF says it too.
+#
+# `meta` says whose the work is. Its title names each page, and the title, the makers, the
+# rights and the date are written into the pages and the PDF, where a library or a shop
+# reads them. Nobody has to open the comic to know what it is.
+
+scenet: 1
+kind: scene
+language: fr
+meta:
+  title: Le dernier train
+  rights: Scenet contributors, 0BSD
+  identifier: urn:scenet:gallery:in-its-own-language
+  creators: [{name: Scenet contributors, role: autrice}]
+  date: 2026-12
+
+cast:
+  alice: {reference: alice, at: left_third}
+  bob: {reference: bob, at: right_third, facing: left}
+
+staging:
+  - alice left_of bob
+
+page: {size: [1600, 1200]}
+
+panels:
+  quai:
+    description: Alice et Bob, face à face, se demandent où est leur train.
+    script:
+      - say: {by: alice, text: "Où est passé le train ?"}
+      - say: {by: bob, text: "Déjà parti. Désolé !"}
+  nuit:
+    camera: {shot: medium_close_up}
+    description: Plan rapproché sur Alice et Bob, qui décident de rentrer à pied.
+    script:
+      - say: {by: alice, text: "Alors, à pied…"}
+
+pages:
+  - tiers: [{panels: [quai]}]
+  - tiers: [{panels: [nuit]}]
 ```
