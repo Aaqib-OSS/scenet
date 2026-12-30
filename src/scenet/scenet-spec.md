@@ -2379,7 +2379,7 @@ What is said and heard, in the order it is read: `say` for a balloon, `caption` 
 | Type | a list of mappings |
 | Default | none |
 | Since | 0.1 |
-| Diagnostics | [`invalid-field`](https://creatoan.github.io/scenet/reference/diagnostics.html#invalid-field), [`balloon-placement`](https://creatoan.github.io/scenet/reference/diagnostics.html#balloon-placement), [`word-limit`](https://creatoan.github.io/scenet/reference/diagnostics.html#word-limit), [`missing-glyph`](https://creatoan.github.io/scenet/reference/diagnostics.html#missing-glyph), [`unknown-key`](https://creatoan.github.io/scenet/reference/diagnostics.html#unknown-key), [`limit`](https://creatoan.github.io/scenet/reference/diagnostics.html#limit) |
+| Diagnostics | [`invalid-field`](https://creatoan.github.io/scenet/reference/diagnostics.html#invalid-field), [`balloon-placement`](https://creatoan.github.io/scenet/reference/diagnostics.html#balloon-placement), [`crowded-lettering`](https://creatoan.github.io/scenet/reference/diagnostics.html#crowded-lettering), [`word-limit`](https://creatoan.github.io/scenet/reference/diagnostics.html#word-limit), [`missing-glyph`](https://creatoan.github.io/scenet/reference/diagnostics.html#missing-glyph), [`unknown-key`](https://creatoan.github.io/scenet/reference/diagnostics.html#unknown-key), [`limit`](https://creatoan.github.io/scenet/reference/diagnostics.html#limit) |
 | In the gallery | [Reading order](https://creatoan.github.io/scenet/gallery.html#reading-order) |
 <!-- /facts -->
 
@@ -3233,7 +3233,7 @@ script:
 ### `lettering.size`
 
 <!-- facts: lettering.size -->
-The dialogue type size, in panel units; captions keep 30 parts in 35 of it. Left out, 3.5% of the height the panel letters against: its own, or one tier of a three-tier page.
+The dialogue type size, in panel units; captions keep 30 parts in 35 of it. Left out, 3.5% of the height the panel letters against -- its own, or one tier of a three-tier page -- counted as 600 at least and 1000 at most: 21 to 35 units, which print at 6 to 10 points.
 
 | | |
 |---|---|
@@ -3242,15 +3242,18 @@ The dialogue type size, in panel units; captions keep 30 parts in 35 of it. Left
 | Values | above 0 |
 | Default | none |
 | Since | 0.11 |
-| Diagnostics | [`invalid-field`](https://creatoan.github.io/scenet/reference/diagnostics.html#invalid-field), [`balloon-placement`](https://creatoan.github.io/scenet/reference/diagnostics.html#balloon-placement) |
+| Diagnostics | [`invalid-field`](https://creatoan.github.io/scenet/reference/diagnostics.html#invalid-field), [`balloon-placement`](https://creatoan.github.io/scenet/reference/diagnostics.html#balloon-placement), [`crowded-lettering`](https://creatoan.github.io/scenet/reference/diagnostics.html#crowded-lettering) |
 | In the gallery | [Type size](https://creatoan.github.io/scenet/gallery.html#type-size) |
 <!-- /facts -->
 
 Left out, dialogue is lettered at 3.5% of the height the panel letters against and captions at
 3% -- the panel's own height when it stands alone, and one tier of a three-tier page when it is
-on a page, so that no letterer's short panel and tall panel are set at two sizes. That is a good
-default and a bad only choice: a page of tight panels wants smaller type, a children's comic
-larger, and neither is something the compiler should guess.
+on a page, so that no letterer's short panel and tall panel are set at two sizes. That height counts
+as 600 units at least and 1000 at most. A unit is a tenth of a millimetre, so dialogue nobody sized
+is 21 to 35 units, which print at 6 to 10 points, whether the panel is a strip or fills a page. That
+is a good default and a bad only choice: a children's comic wants larger type, a picture meant for a
+thumbnail much larger, and neither is something the compiler should guess. A size you write is taken
+as it is, whatever it prints at.
 
 `size` is in the units of `panel.size`, which on a page are the page's, since a panel there is
 compiled at its frame's size. Captions keep their proportion to it, 30 parts in 35; a line
@@ -3259,6 +3262,11 @@ written `size: small` and a sound effect are measured from it too.
 The type is measured at exactly this size, so it decides how big every balloon is. A size too
 large for the panel leaves a balloon nowhere to go, which `scenet check --deep` reports as
 `balloon-placement`.
+
+In a panel too full for its lettering as it is normally set, the lettering takes other line breaks,
+closer boxes, less margin and last a smaller type for the whole panel, never under 15.75 units, 4.5
+points in print. A note, [`crowded-lettering`](https://creatoan.github.io/scenet/reference/diagnostics.html#crowded-lettering), says which. A
+size you write is never made smaller.
 
 ```yaml
 lettering: {size: 24}
@@ -3275,7 +3283,7 @@ script:
 ### `lettering.font`
 
 <!-- facts: lettering.font -->
-The font files to letter in, relative to the document: one file for every face, or one for each. Left out, Source Sans Pro.
+The font files to letter in, relative to the document: one file for every face, or one for each. Left out, Comic Neue.
 
 | | |
 |---|---|
@@ -3287,7 +3295,7 @@ The font files to letter in, relative to the document: one file for every face, 
 | In the gallery | [Your own font](https://creatoan.github.io/scenet/gallery.html#your-own-font) |
 <!-- /facts -->
 
-Scenet letters in Source Sans Pro unless you name a face of your own. A font is always a **file
+Scenet letters in Comic Neue unless you name a face of your own. A font is always a **file
 you name**, never a font installed on the machine: what is measured has to be the same
 everywhere, or the same document would letter differently on two computers. Write one file for
 every face, `font: fonts/Comic-Regular.ttf`, or a mapping with a file for each.
@@ -3314,9 +3322,12 @@ every face, `font: fonts/Comic-Regular.ttf`, or a mapping with a file for each.
   measured as a blank and drawn as nothing. A space may be missing, and is set as wide as the
   face's own word space; a zero-width joiner, a variation selector or another default-ignorable
   character may be missing too, and takes no room. U+1680 OGHAM SPACE MARK is drawn, so it is not
-  one of the spaces. A combining mark is a
-  character of its own, for text is lettered as written: write an accented letter as the one
-  precomposed character when the face has no combining marks.
+  one of the spaces.
+- **An accented letter may be written as one character or as two.** `é` typed as `e` and a
+  combining U+0301, as macOS writes file names, is lettered as the one letter `é` when the face
+  has it, and so are two marks on a letter, in either order. When the face has not, the letter and
+  the mark are set one after the other, and a mark the face lacks is a `missing-glyph`. The text
+  Panel Core records, and the one a screen reader reads, stay as you wrote them.
 - **A face you do not name stands in from one you do**, and the compiler says so when a stand-in
   is used; see each face's card below. A family from one file stays one family, rather than
   mixing your face with the shipped one.
@@ -3327,8 +3338,10 @@ whose fonts it was not given rather than draw its lettering in a face it was not
 `scenet build` and the playground hand them over for you. `--live-text` names your font's family.
 
 The faces letterers use are mostly commercial, or free only on their own terms. You can name one;
-Scenet can only ship a face whose licence allows it, which is why Source Sans Pro, under the SIL
-Open Font License, is the default. In the
+Scenet can only ship a face whose licence allows it, which is why the default is Comic Neue, under
+the SIL Open Font License. It is completed to write 66 alphabets: those of Europe in Latin letters,
+Vietnamese and romanised Japanese, Greek, and the Cyrillic of the Slavic languages. For any other,
+name a font that has it. In the
 [playground](https://creatoan.github.io/scenet/playground/), **Font…** adds a file to the
 document's `fonts/` folder for as long as the tab is open.
 
@@ -6847,6 +6860,7 @@ puppet the gallery has beside it, which the playground has beside every document
 | [`cropped-feet`](#cropped-feet) | note | A long or full shot cuts a figure at the feet |
 | [`cropped-marks`](#cropped-marks) | note | A character's marks run off the panel at this framing |
 | [`cropped-mouth`](#cropped-mouth) | note | A speaking figure's mouth is cropped out of the panel by the picture's fit |
+| [`crowded-lettering`](#crowded-lettering) | note | The lettering did not fit as it is normally set, so it is set more closely |
 | [`curved-tail`](#curved-tail) | note | A balloon's tail bends around a face |
 | [`inset-covers-face`](#inset-covers-face) | note | An inset is drawn over a face |
 | [`italic-stand-in`](#italic-stand-in) | note | No italic face is named, so the regular face stands in for it |
@@ -6900,9 +6914,9 @@ setting: {image: art/figures.png}
 | Keys | [`caption.text`](https://creatoan.github.io/scenet/reference/language/script.html#captiontext), [`lettering.size`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringsize), [`say.text`](https://creatoan.github.io/scenet/reference/language/script.html#saytext), [`script`](https://creatoan.github.io/scenet/reference/language/script.html#script) |
 | Since | 0.3 |
 
-**Why it happens.** Every candidate position covered a face, left the panel, overlapped a box already placed, or would have broken reading order.
+**Why it happens.** Every candidate position covered a face, left the panel, overlapped a box already placed, or would have broken reading order. A shout or a thought takes a larger balloon than speech does for the same words, since its outline cuts the corners of the text.
 
-**How to fix it.** Widen the panel, shorten the line, or split it across two panels.
+**How to fix it.** Shorten the line, widen the panel, letter smaller with `lettering.size`, or split the line across two panels.
 
 Checked as `balloon-placement.panel.yaml`:
 
@@ -6918,7 +6932,7 @@ script:
 `scenet check --deep balloon-placement.panel.yaml` says:
 
 ```text
-balloon-placement.panel.yaml:6:5: balloon-placement: no legal position for balloon 0 spoken by 'alice': every candidate either covered a face, left the panel, overlapped another balloon, lay under an inset, or broke reading order
+balloon-placement.panel.yaml:6:5: balloon-placement: no legal position for balloon 0 spoken by 'alice': every candidate either covered a face, left the panel, overlapped another balloon, lay under an inset, or broke reading order; use fewer words, a wider panel or a smaller `lettering.size`
 ```
 
 Fixed:
@@ -7617,9 +7631,9 @@ cast:
 | Keys | [`caption.text`](https://creatoan.github.io/scenet/reference/language/script.html#captiontext), [`lettering.font`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringfont), [`say.text`](https://creatoan.github.io/scenet/reference/language/script.html#saytext), [`script`](https://creatoan.github.io/scenet/reference/language/script.html#script), [`sfx.text`](https://creatoan.github.io/scenet/reference/language/script.html#sfxtext) |
 | Since | 0.16 |
 
-**Why it happens.** Lettering is measured and drawn from the same font, so a character that font cannot draw would be measured as a blank and drawn as nothing. Every balloon, caption and sound effect is read in the face that letters each of its characters -- regular for dialogue, italic for most captions, bold italic for a stressed word, the display face for a sound effect, or the face standing in for one the document did not name -- and a character that face has no glyph for, other than `.notdef`, is one finding at the text naming each, with its code point. The quotation marks Scenet adds to a `spoken` caption are read too, and said to be Scenet's. A combining mark is a character of its own: text is lettered as written, never normalised. A space may be missing: a face that lacks one sets it as wide as its own word space. So may a default-ignorable character such as a zero-width joiner or a variation selector, which a face that lacks it letters at no width. Neither is drawn.
+**Why it happens.** Lettering is measured and drawn from the same font, so a character that font cannot draw would be measured as a blank and drawn as nothing. Every balloon, caption and sound effect is read in the face that letters each of its characters -- regular for dialogue, italic for most captions, bold italic for a stressed word, the display face for a sound effect, or the face standing in for one the document did not name -- and a character that face has no glyph for, other than `.notdef`, is one finding at the text naming each, with its code point. The quotation marks Scenet adds to a `spoken` caption are read too, and said to be Scenet's. A letter and the combining marks after it are lettered as the one letter they make when the face has it; a mark of any other is a character of its own. A space may be missing: a face that lacks one sets it as wide as its own word space. So may a default-ignorable character such as a zero-width joiner or a variation selector, which a face that lacks it letters at no width. Neither is drawn.
 
-**How to fix it.** Letter the text in a face that has the character, named in `lettering.font`, or write it another way: an accented letter as the one precomposed character (`é`, U+00E9) rather than a letter and a combining mark.
+**How to fix it.** Letter the text in a face that has the character, named in `lettering.font`, or write the text without it. An accented letter reads the same written as one precomposed character (`é`, U+00E9) or as a letter and a combining mark, so writing it the other way does not help.
 
 Checked as `missing-glyph.panel.yaml`:
 
@@ -7634,7 +7648,7 @@ script:
 `scenet check missing-glyph.panel.yaml` says:
 
 ```text
-missing-glyph.panel.yaml:5:28: missing-glyph: '漢' (U+6F22) has no glyph in Source Sans Pro Regular, the regular face this balloon is lettered in, so it would not be drawn
+missing-glyph.panel.yaml:5:28: missing-glyph: '漢' (U+6F22) has no glyph in Comic Neue Regular, the regular face this balloon is lettered in, so it would not be drawn
 ```
 
 Fixed:
@@ -9060,6 +9074,48 @@ script:
   - say: {by: ana, text: "Is it always this late?"}
 ```
 
+### `crowded-lettering`
+
+| | |
+|---|---|
+| Level | note |
+| Says | The lettering did not fit as it is normally set, so it is set more closely |
+| Keys | [`lettering.size`](https://creatoan.github.io/scenet/reference/language/lettering.html#letteringsize), [`script`](https://creatoan.github.io/scenet/reference/language/script.html#script) |
+| Since | 0.18 |
+| In the gallery | [A panel too full](https://creatoan.github.io/scenet/gallery.html#a-panel-too-full) |
+
+**Why it happens.** Every balloon and caption is set in its best shape, with a clear margin, at the panel's type size. When there is no place in the panel for all of them so, the lettering gives way rather than the panel being refused, and in this order: a line is broken otherwise, the boxes are packed towards where reading starts, the margins come down, and last the type of the whole panel is set smaller, never under 15.75 units, 4.5 points in print. The first way in which it all fits, with no tail or burst drawn over other words, is taken, and the note names what was given up. When it all fits but no way, smaller type included, keeps every tail off the words, the note says that words are drawn over. A `lettering.size` you wrote is never changed. When nothing is enough, the panel is refused as `balloon-placement`.
+
+**How to fix it.** Use fewer words or a wider panel, or split the lines across two panels. Or keep it, if it reads well enough.
+
+Checked as `crowded-lettering.panel.yaml`:
+
+```yaml
+# Valid, but a close-up leaves no place for this line as lettering is normally set.
+panel: {size: [600, 600]}
+camera: {shot: close_up}
+cast: {alice: {reference: alice}}
+script:
+  - say: {by: alice, kind: shout, text: "Nobody told me that the last train had already gone!"}
+```
+
+`scenet build crowded-lettering.panel.yaml` says:
+
+```text
+crowded-lettering.panel.yaml: note: crowded-lettering: the lettering did not fit as it is normally set, so it is set with other line breaks, less margin and type of 16.8 units instead of 21; use fewer words or a wider panel
+```
+
+Fixed:
+
+```yaml
+# A looser shot leaves the line its room.
+panel: {size: [600, 600]}
+camera: {shot: medium_shot}
+cast: {alice: {reference: alice}}
+script:
+  - say: {by: alice, kind: shout, text: "Nobody told me that the last train had already gone!"}
+```
+
 ### `curved-tail`
 
 | | |
@@ -10467,7 +10523,7 @@ The panel schema follows, its `Identifier` pattern shortened. Conforming to a sc
             }
           ],
           "default": null,
-          "description": "The font files to letter in, relative to the document: one file for every face, or one for each. Left out, Source Sans Pro."
+          "description": "The font files to letter in, relative to the document: one file for every face, or one for each. Left out, Comic Neue."
         },
         "size": {
           "anyOf": [
@@ -10480,7 +10536,7 @@ The panel schema follows, its `Identifier` pattern shortened. Conforming to a sc
             }
           ],
           "default": null,
-          "description": "The dialogue type size, in panel units; captions keep 30 parts in 35 of it. Left out, 3.5% of the height the panel letters against: its own, or one tier of a three-tier page.",
+          "description": "The dialogue type size, in panel units; captions keep 30 parts in 35 of it. Left out, 3.5% of the height the panel letters against -- its own, or one tier of a three-tier page -- counted as 600 at least and 1000 at most: 21 to 35 units, which print at 6 to 10 points.",
           "title": "Size"
         }
       },
@@ -14532,6 +14588,42 @@ panels:
 # Try this: delete the "# " that starts the last line. Bob is drawn in this panel, so he
 # cannot speak in it from off panel: the error `off-panel-speaker`, on that line.
 #       - say: {by: bob, text: "Only me.", off_panel: true}
+```
+
+## A panel too full
+
+Two lines a close-up has no room for as lettering is normally set: they take other breaks, less margin and smaller type, and a note says so.
+
+It gives the note `crowded-lettering`: no fault, since a note never stops a document.
+
+`77-a-panel-too-full.panel.yaml`
+
+```yaml
+# A panel too full for its lettering: a note, not an error.
+#
+# Every balloon is set in its best shape, with a clear margin, in type sized to the panel.
+# A face this close leaves no place for these two lines so, and the lettering gives way
+# rather than the panel being refused: other line breaks, boxes packed together, less
+# margin, and last, smaller type for the whole panel. The note, `crowded-lettering`, says
+# what was given up.
+#
+# To make it go away, use fewer words or a wider panel, or ask for a looser shot. A
+# `lettering: {size: 28}` of your own is never made smaller: write one, and a panel with no
+# room for it is refused as `balloon-placement`.
+
+panel: {size: [720, 800]}
+camera: {shot: close_up}
+
+cast:
+  alice: {reference: alice, expression: angry}
+
+script:
+  - say: {by: alice, text: "You told me the last train left at midnight."}
+  - say: {by: alice, text: "It left at ten. We are walking home, in the rain!", kind: shout}
+
+# Try this: delete the "# " that starts the last line. Nobody called Carol is in the cast,
+# so a line she speaks is the error `unknown-actor`, on that line.
+#   - say: {by: carol, text: "I have a car."}
 ```
 
 ## A tail that bends

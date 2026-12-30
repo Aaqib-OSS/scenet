@@ -1062,7 +1062,9 @@ class CoreLine(CoreModel):
         offsets: For each run of the line -- or the whole line as one, when it has no
             emphasis -- the distance from `origin` along the baseline to the origin of each
             of its characters, in panel units, whether or not the character has an outline.
-            Kerning is in these numbers.
+            Kerning is in these numbers. A letter and the combining marks after it are drawn
+            as the one letter they make when the face has it, at the letter's origin; each
+            mark's offset is then the letter's end, and nothing is drawn there.
         glyph_ids: Reserved for text that has been shaped, where what is drawn is not one
             glyph per character. Scenet does not shape text yet, so it is always empty, left
             out of the JSON, and refused when a document gives it.
@@ -1766,9 +1768,9 @@ def _shipped_where_unnamed(payload: dict[str, Any]) -> dict[str, Any] | None:
         return None
     # Imported here: which files the shipped faces are is the solver's, and only an old
     # document, which does not name them, is told.
-    from scenet.solve.text import Typeface  # noqa: PLC0415
+    from scenet.solve.text import former_typeface  # noqa: PLC0415
 
-    shipped = Typeface()
+    shipped = former_typeface()
     named = dict(fonts)
     for face in unnamed:
         metrics = shipped.face(face)
@@ -1799,7 +1801,7 @@ def _set_as_it_was(item: object, fonts: object) -> object:
     # Imported here: what a balloon says of its letters is the solver's, and only an old
     # document, which has none, is set after it is read.
     from scenet.solve.lines import set_lines  # noqa: PLC0415
-    from scenet.solve.text import Typeface  # noqa: PLC0415
+    from scenet.solve.text import former_typeface  # noqa: PLC0415
 
     try:
         box = Box.model_validate(item["box"])
@@ -1817,7 +1819,7 @@ def _set_as_it_was(item: object, fonts: object) -> object:
             line_height=float(item["line_height"]),
             base=base,
             centred="tail" in item,
-            family=Typeface(),
+            family=former_typeface(),
         )
     except (KeyError, TypeError, ValueError, OverflowError):
         return item

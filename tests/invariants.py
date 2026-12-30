@@ -58,6 +58,7 @@ __all__ = [
     "assert_tails_reach_the_mouth",
     "held",
     "lettered_boxes",
+    "letters_of",
 ]
 
 #: How far a Core box may stray past a limit. Core coordinates are rounded to two places
@@ -566,7 +567,7 @@ def drawn_outline(balloon: CoreBalloon) -> Polygon:
         cx, cy, rx, ry = geometry.ellipse(box)
         turns = [2 * math.pi * step / 256 for step in range(256)]
         return Polygon([(cx + rx * math.cos(a), cy + ry * math.sin(a)) for a in turns])
-    radius = min(geometry.corner_radius(box), box.width / 2, box.height / 2)
+    radius = min(geometry.corner_radius(balloon), box.width / 2, box.height / 2)
     core = rectangle(box.x + radius, box.y + radius, box.right - radius, box.bottom - radius)
     return core.buffer(radius, quad_segs=64)
 
@@ -647,7 +648,7 @@ def _ink(path: str) -> tuple[tuple[float, float], ...]:
     return tuple(pen.points)
 
 
-def _letters(
+def letters_of(
     item: CoreBalloon | CoreCaption, faces: Mapping[Face, FontMetrics]
 ) -> Iterator[tuple[str, list[tuple[float, float]]]]:
     """Every inked letter of a balloon or caption, with its outline where it is drawn."""
@@ -711,7 +712,7 @@ def assert_letters_are_inside(
         inside = paper.buffer(TOLERANCE)
         shapely.prepare(inside)
         worst: tuple[float, str] | None = None
-        for character, points in _letters(item, family):
+        for character, points in letters_of(item, family):
             xs, ys = zip(*points, strict=True)
             outside = ~shapely.intersects_xy(inside, xs, ys)
             for x, y, out in zip(xs, ys, outside, strict=True):
@@ -721,6 +722,18 @@ def assert_letters_are_inside(
         assert worst is None, (
             f"{item.id}: {worst[1]!r} is {worst[0]:.2f} outside its {kind}'s paper"
         )
+
+
+def clear_paper(core: PanelCore, balloon: CoreBalloon) -> float:
+    """The least paper between a letter's ink and the inside of the line, in ems."""
+    paper = drawn_outline(balloon).buffer(-geometry.BALLOON_STROKE_WIDTH / 2)
+    family = typeface_of(core, None)
+    ink = [
+        point
+        for _, points in letters_of(balloon, {face: family.face(face) for face in core.fonts})
+        for point in points
+    ]
+    return float(shapely.distance(paper.boundary, shapely.points(ink)).min()) / balloon.font_size
 
 
 def _lettering(core: PanelCore) -> list[tuple[str, BaseGeometry]]:

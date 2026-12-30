@@ -89,7 +89,7 @@ class TestTheReproducer:
         assert finding.level == "error"
         assert "漢" in finding.message
         assert "U+6F22" in finding.message
-        assert "Source Sans Pro Regular" in finding.message
+        assert "Comic Neue Regular" in finding.message
         assert finding.path == ("script", 0, "say", "text")
         assert finding.region is not None
         assert finding.region.start.line == 3
@@ -134,12 +134,12 @@ class TestEveryFace:
     def test_a_caption_in_italic(self):
         text = f"{CAST}script:\n  - caption: {{text: 'Kyoto, 漢'}}\n"
         (message,) = _missing(text)
-        assert "Source Sans Pro Italic" in message
+        assert "Comic Neue Italic" in message
         assert "italic" in message
 
     def test_a_stressed_word_in_bold_italic(self):
         (message,) = _missing(_say("I _漢_ you"))
-        assert "Source Sans Pro Bold Italic" in message
+        assert "Comic Neue Bold Italic" in message
 
     def test_a_sound_effect_in_the_display_face(self):
         text = "script:\n  - sfx: {text: 'BLAM 漢'}\n"
@@ -173,8 +173,9 @@ class TestWhatCountsAsPresent:
         assert "U+0301" in message
         assert "U+0065" not in message
 
-    def test_the_help_says_to_write_the_precomposed_letter(self):
-        assert "precomposed" in RULES["missing-glyph"].help
+    def test_the_help_does_not_send_the_author_to_the_precomposed_letter(self):
+        """A letter and its mark are lettered as that letter already."""
+        assert "does not help" in RULES["missing-glyph"].help
 
     def test_a_default_ignorable_the_face_lacks_is_no_finding_and_no_width(self, ascii_font: Path):
         metrics = FontMetrics(ascii_font)

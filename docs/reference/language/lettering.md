@@ -35,7 +35,7 @@ script:
 ## `lettering.size`
 
 <!-- facts: lettering.size -->
-The dialogue type size, in panel units; captions keep 30 parts in 35 of it. Left out, 3.5% of the height the panel letters against: its own, or one tier of a three-tier page.
+The dialogue type size, in panel units; captions keep 30 parts in 35 of it. Left out, 3.5% of the height the panel letters against -- its own, or one tier of a three-tier page -- counted as 600 at least and 1000 at most: 21 to 35 units, which print at 6 to 10 points.
 
 | | |
 |---|---|
@@ -44,15 +44,18 @@ The dialogue type size, in panel units; captions keep 30 parts in 35 of it. Left
 | Values | above 0 |
 | Default | none |
 | Since | 0.11 |
-| Diagnostics | [`invalid-field`](../diagnostics.md#invalid-field), [`balloon-placement`](../diagnostics.md#balloon-placement) |
+| Diagnostics | [`invalid-field`](../diagnostics.md#invalid-field), [`balloon-placement`](../diagnostics.md#balloon-placement), [`crowded-lettering`](../diagnostics.md#crowded-lettering) |
 | In the gallery | [Type size](../../gallery.md#type-size) |
 <!-- /facts -->
 
 Left out, dialogue is lettered at 3.5% of the height the panel letters against and captions at
 3% -- the panel's own height when it stands alone, and one tier of a three-tier page when it is
-on a page, so that no letterer's short panel and tall panel are set at two sizes. That is a good
-default and a bad only choice: a page of tight panels wants smaller type, a children's comic
-larger, and neither is something the compiler should guess.
+on a page, so that no letterer's short panel and tall panel are set at two sizes. That height counts
+as 600 units at least and 1000 at most. A unit is a tenth of a millimetre, so dialogue nobody sized
+is 21 to 35 units, which print at 6 to 10 points, whether the panel is a strip or fills a page. That
+is a good default and a bad only choice: a children's comic wants larger type, a picture meant for a
+thumbnail much larger, and neither is something the compiler should guess. A size you write is taken
+as it is, whatever it prints at.
 
 `size` is in the units of `panel.size`, which on a page are the page's, since a panel there is
 compiled at its frame's size. Captions keep their proportion to it, 30 parts in 35; a line
@@ -61,6 +64,11 @@ written `size: small` and a sound effect are measured from it too.
 The type is measured at exactly this size, so it decides how big every balloon is. A size too
 large for the panel leaves a balloon nowhere to go, which `scenet check --deep` reports as
 `balloon-placement`.
+
+In a panel too full for its lettering as it is normally set, the lettering takes other line breaks,
+closer boxes, less margin and last a smaller type for the whole panel, never under 15.75 units, 4.5
+points in print. A note, [`crowded-lettering`](../diagnostics.md#crowded-lettering), says which. A
+size you write is never made smaller.
 
 ```{scenet-example}
 lettering: {size: 24}
@@ -77,7 +85,7 @@ script:
 ## `lettering.font`
 
 <!-- facts: lettering.font -->
-The font files to letter in, relative to the document: one file for every face, or one for each. Left out, Source Sans Pro.
+The font files to letter in, relative to the document: one file for every face, or one for each. Left out, Comic Neue.
 
 | | |
 |---|---|
@@ -89,7 +97,7 @@ The font files to letter in, relative to the document: one file for every face, 
 | In the gallery | [Your own font](../../gallery.md#your-own-font) |
 <!-- /facts -->
 
-Scenet letters in Source Sans Pro unless you name a face of your own. A font is always a **file
+Scenet letters in Comic Neue unless you name a face of your own. A font is always a **file
 you name**, never a font installed on the machine: what is measured has to be the same
 everywhere, or the same document would letter differently on two computers. Write one file for
 every face, `font: fonts/Comic-Regular.ttf`, or a mapping with a file for each.
@@ -116,9 +124,12 @@ every face, `font: fonts/Comic-Regular.ttf`, or a mapping with a file for each.
   measured as a blank and drawn as nothing. A space may be missing, and is set as wide as the
   face's own word space; a zero-width joiner, a variation selector or another default-ignorable
   character may be missing too, and takes no room. U+1680 OGHAM SPACE MARK is drawn, so it is not
-  one of the spaces. A combining mark is a
-  character of its own, for text is lettered as written: write an accented letter as the one
-  precomposed character when the face has no combining marks.
+  one of the spaces.
+- **An accented letter may be written as one character or as two.** `é` typed as `e` and a
+  combining U+0301, as macOS writes file names, is lettered as the one letter `é` when the face
+  has it, and so are two marks on a letter, in either order. When the face has not, the letter and
+  the mark are set one after the other, and a mark the face lacks is a `missing-glyph`. The text
+  Panel Core records, and the one a screen reader reads, stay as you wrote them.
 - **A face you do not name stands in from one you do**, and the compiler says so when a stand-in
   is used; see each face's card below. A family from one file stays one family, rather than
   mixing your face with the shipped one.
@@ -129,8 +140,10 @@ whose fonts it was not given rather than draw its lettering in a face it was not
 `scenet build` and the playground hand them over for you. `--live-text` names your font's family.
 
 The faces letterers use are mostly commercial, or free only on their own terms. You can name one;
-Scenet can only ship a face whose licence allows it, which is why Source Sans Pro, under the SIL
-Open Font License, is the default. In the
+Scenet can only ship a face whose licence allows it, which is why the default is Comic Neue, under
+the SIL Open Font License. It is completed to write 66 alphabets: those of Europe in Latin letters,
+Vietnamese and romanised Japanese, Greek, and the Cyrillic of the Slavic languages. For any other,
+name a font that has it. In the
 [playground](https://creatoan.github.io/scenet/playground/), **Font…** adds a file to the
 document's `fonts/` folder for as long as the tab is open.
 

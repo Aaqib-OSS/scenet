@@ -101,6 +101,42 @@ slower and worse. Balloons belong in a small number of sensible positions relati
 So candidates are generated map-labelling style — a ring of directions and radii around the
 speaker's head, plus the panel corners — and scored. Fewer evaluations, more natural results.
 
+Those positions are a sample, though, and a balloon a little wider can miss a gap that is there. So
+when the best of them covers a figure, has its tail or its spikes over another balloon's words, or
+leaves no tail to see, the places between are looked at too, and only then. The first try at this treated the speaker's body like
+anybody else's in that second look, and balloons moved off their speaker onto a bystander, or across
+the panel at the end of a long tail. What holds now is narrower:
+
+- **The costs do not change.** A balloon on its own speaker still costs half of one on somebody else.
+- **A place clear of every figure is taken when there is one**; otherwise only a place that covers no
+  more of the speaker, and no more of anybody else, is any better.
+- **It looks no farther from the speaker than the ring goes**, so the tail stays short.
+- **The tail keeps its room**, one em of it, as a cost of its own: the cheapest place between was the
+  one against the face. Under half an em a tail is not seen at all, and a balloon with none is said by
+  nobody, so that costs any balloon, wherever it is tried, more than covering somebody does.
+- **It keeps off the frame and off another speaker's balloon**, two smaller costs. A balloon in a corner,
+  or less than an em from somebody else's, is still taken when every other place covers more.
+- **The rest of the script is placed before it is settled.** The best place for one line can be the one
+  the next line needed: in the gallery's first panel, the answer ended squeezed into a corner. So up to
+  three other clear places are tried, and the usual one, and the panel that costs least as a whole is
+  kept. A balloon left on somebody counts for more than any distance, and a balloon is moved only if that costs
+  less: a shout is not put where the frame would cut its spikes. This is for panels of six boxes at
+  most, since each place tried has every later line placed again.
+
+The grid is coarse, with the places against the last few boxes added, since a gap little larger than
+a balloon is most often there. The step is then halved a few times round the best place. The work a
+balloon takes is bounded, and a panel whose balloons are clear does none of it.
+
+A tail is tried as it is drawn: its triangle, the pieces of its curve or its bubbles. It used to be
+thirteen points along its middle, so a long tail stepped over a short caption, and the base of
+another lay on the first letters of the balloon beside it. The bend round a face keeps its own,
+coarser test, which is a preference.
+
+A bend stays in the panel. The gentlest one that clears a face used to be taken wherever it went,
+and a long tail looped out over the top edge, so that only its two ends were drawn. With no bend
+that does both, the tail runs straight across the face, and that costs the place it runs from: more
+than covering a body, less than a tail nobody sees.
+
 ### Emanata are a soft cost, not part of the hull
 
 Plewds, squeans, grawlixes and briffits are drawn outside the head circle, which is exactly where
@@ -294,14 +330,96 @@ of its bytes. A caller with no folder — text compiled with nothing behind it �
 files themselves instead, by the path the document writes; they are read from memory, never
 written to a folder of the server's.
 
-### The default face stays Source Sans Pro
+### The default face is Comic Neue
 
-Comic Neue (Craig Rozynski, SIL OFL 1.1) was the candidate to replace it, as a face with a lettering
-feel that can be shipped. It was not adopted here. The choice is to be made on legibility at balloon
-sizes rather than taste, which is a comparison of pictures, and the change that makes it cheap to
-run is this one: declare the face beside a document and compile the gallery in both. Switching the
-default would also move every example's output a second time and needs the face packaged, since no
-PyPI package carries it. Until a comparison says otherwise, an author who wants it names it.
+Source Sans Pro was the default up to 0.17, and always as a placeholder: it reads well, and a page
+lettered in it looks like a diagram. Comic Neue (Craig Rozynski and Hrant Papazian, SIL OFL 1.1) is
+drawn after the way comics are lettered, ships as static files with an italic and a bold italic of
+its own, and its small letters are as tall as Source Sans's, so a page loses no legibility at the
+same size. [The same page in each face](lettering_faces.md) is what the choice was made on, and the
+regular weight was chosen: captions are its italic, a stressed word its bold italic, and sound
+effects stay in Bangers.
+
+What it costs is a face of our own to keep. The published Comic Neue has the letters of most
+languages of western and central Europe, and no Greek, Cyrillic or Vietnamese, which Source Sans Pro
+has. A document in those would have been refused by an update, so the files that ship are completed:
+its own letters and accents where they make the missing one, and letters of three other faces under
+the same licence, set at its weight, where they do not.
+[`FONTLOG.txt`](https://github.com/creatoan/scenet/blob/main/src/scenet/fonts/comic-neue/FONTLOG.txt)
+beside them says which came from where, and `scripts/build_lettering_face.py` makes them again byte
+for byte. A released file is never changed: a Core names its face by the digest.
+
+Source Sans Pro ships on. A Panel Core names its faces by the digest of their files and is drawn in
+no other, so dropping the files would leave every Core of an earlier release undrawable.
+
+Two things were left out of the choice. Scenet still sets text as it is written, and does not put it
+in capitals, which is how much of comics is lettered. And the "I" with a crossbar that lettering in
+capitals keeps for the pronoun is not produced, in this face or any other.
+
+### The default size is a size a page is printed at
+
+Dialogue nobody sized is 3.5% of the height a panel letters against. As a fraction alone, that set a
+panel filling an A4 page at about 30 points and the panels of a strip at 3, and nothing said so
+before the PDF was opened. A unit is a tenth of a millimetre, so a default can be held to what
+prints: the height counts as 600 units at least and 1000 at most, which is dialogue of 21 to 35
+units, 6 to 10 points.
+
+A fixed size was tried and refused. At 28 units for every panel, two pages of the gallery no longer
+had room for their words; between two limits, all of them do, and most do not change at all. So a
+page-sized panel and a small one are not lettered at the same size, but both are at a size that
+reads. The limits hold the default alone: a `lettering.size` is the author's, whatever it prints at.
+A page's Core records the height within the limits, since it is the one its panels did letter
+against, and the format is unchanged.
+
+### A balloon is sized from the outline it is drawn with
+
+A balloon's box used to be the text and a padding, whatever was then drawn in it. An ellipse touches
+its box at four points, and a burst cuts back inside it between two spikes, so the corners of a
+block of text could reach the line of a thought or a shout, or cross it. The box of those two is now
+the smallest whose drawn outline keeps a margin of 0.4 em round every line. A speech balloon keeps
+its padding, and its corners are rounded by 0.7 em at most. The radius grew with the balloon, until
+the first and last lines ran into the curve.
+
+What is promised is 0.4 em of clear paper between the ink of every letter and the line, in every kind of
+balloon; the limit on the corner is only how a speech balloon keeps it. A limit of 1.5 em, the
+rounding two lines had, stops the letters touching the line and leaves as little as 0.15 em. At
+0.8 em the gallery is clear, but one balloon in a hundred of a few thousand random ones is not: an "f"
+or a "T" at the corner of its text reaches past its own width. At 0.7 em all are. Widening the box
+instead would have moved every balloon of every page; a corner moves none.
+
+The solver still sees no artwork. It holds how far each outline reaches inside its box, as a number,
+and a test holds the number to the shape the emitter draws.
+
+A shout's spikes also reach past its box. Keeping them off the panel's edge, the faces and the other
+lettering is a preference and the last one given up, not a rule: as a rule, it refused crowded panels
+that have a readable solution.
+
+### A panel too full gives way before it is refused
+
+Balloons sized from their outline are larger, and a crowded panel that was drawn with its letters
+across the line had no room for them. Refusing it would have traded a flaw for nothing at all. So the
+whole panel is laid out again, giving up a little more each time: first the usual places, then the
+best line breaks, then the best positions, then the margins, and the size of the type last, since
+that is what a reader misses most. The first layout in which everything fits is taken.
+
+The order is by what the reader loses, and three things follow from it.
+
+- **The type of the whole panel is set smaller, never one balloon's.** One line in smaller type
+  reads as muttered, which the author did not write.
+- **A layout with a tail through somebody's words is passed over for a later one without**, and so
+  is one with a tail too short to be seen. That holds for the first layout too, the one an ordinary
+  panel gets, whose free place is often just none of the usual ones. Smaller type is tried for it
+  when nothing else will do, one step at a time, since small words can be read and struck out words
+  cannot. The other way round was tried: over 3,000 random panels it left words drawn over in twice
+  as many, to keep type 10 to 20% larger. A panel that fits at its own size with only a tail too
+  short to be seen keeps that size. When no way is clean, the first in which everything fits is
+  taken, and the note says that words are drawn over.
+- **A size the author wrote does not change.** They chose it, and a refusal that says so is worth
+  more to them than a size they did not ask for.
+
+The floor is 4.5 points in print. The faces, other boxes, insets and reading order are never given
+up. The work is bounded: at most twelve layouts, of at most nine shapes a box. A panel that fits
+and reads well is laid out once, as it always was.
 
 ### Kerning is applied, because the outlines are positioned here
 
@@ -324,6 +442,14 @@ zero.
 Only pair adjustments are applied: no ligatures, no contextual alternates, no mark positioning. That
 is all a Latin line of lettering needs, and all that measurement can promise to reproduce. Two faces
 are two fonts, so a stressed word in bold italic is not kerned against its roman neighbours.
+
+Marks need no positioning when the face has the letter they make. `e` and U+0301 are the same text
+as `é`, so they are measured, drawn and checked as that one letter: `FontMetrics.letters` answers
+for all three, which is how they stay in agreement. The text is not normalised where it is read,
+because it is the author's: Panel Core and what a screen reader is given keep it as written. What a
+letter and its marks make is read from Unicode 3.2, which every Python carries, so the picture does
+not follow the Python that drew it. Positioning a mark over a letter the face does not have is left
+out: it needs the mark anchors, and a font with those has the letters too, in most cases.
 
 Adopting it moved every example once: box widths changed by between −1.4% and +0.4%, since a pair can
 loosen as well as tighten, one two-line balloon

@@ -77,6 +77,7 @@ puppet the gallery has beside it, which the playground has beside every document
 | [`cropped-feet`](#cropped-feet) | note | A long or full shot cuts a figure at the feet |
 | [`cropped-marks`](#cropped-marks) | note | A character's marks run off the panel at this framing |
 | [`cropped-mouth`](#cropped-mouth) | note | A speaking figure's mouth is cropped out of the panel by the picture's fit |
+| [`crowded-lettering`](#crowded-lettering) | note | The lettering did not fit as it is normally set, so it is set more closely |
 | [`curved-tail`](#curved-tail) | note | A balloon's tail bends around a face |
 | [`inset-covers-face`](#inset-covers-face) | note | An inset is drawn over a face |
 | [`italic-stand-in`](#italic-stand-in) | note | No italic face is named, so the regular face stands in for it |
@@ -135,9 +136,9 @@ setting: {image: art/figures.png}
 | Keys | [`caption.text`](language/script.md#captiontext), [`lettering.size`](language/lettering.md#letteringsize), [`say.text`](language/script.md#saytext), [`script`](language/script.md#script) |
 | Since | 0.3 |
 
-**Why it happens.** Every candidate position covered a face, left the panel, overlapped a box already placed, or would have broken reading order.
+**Why it happens.** Every candidate position covered a face, left the panel, overlapped a box already placed, or would have broken reading order. A shout or a thought takes a larger balloon than speech does for the same words, since its outline cuts the corners of the text.
 
-**How to fix it.** Widen the panel, shorten the line, or split it across two panels.
+**How to fix it.** Shorten the line, widen the panel, letter smaller with `lettering.size`, or split the line across two panels.
 
 Checked as `balloon-placement.panel.yaml`:
 
@@ -156,7 +157,7 @@ script:
 `scenet check --deep balloon-placement.panel.yaml` says:
 
 ```text
-balloon-placement.panel.yaml:6:5: balloon-placement: no legal position for balloon 0 spoken by 'alice': every candidate either covered a face, left the panel, overlapped another balloon, lay under an inset, or broke reading order
+balloon-placement.panel.yaml:6:5: balloon-placement: no legal position for balloon 0 spoken by 'alice': every candidate either covered a face, left the panel, overlapped another balloon, lay under an inset, or broke reading order; use fewer words, a wider panel or a smaller `lettering.size`
 ```
 
 Fixed:
@@ -941,9 +942,9 @@ cast:
 | Keys | [`caption.text`](language/script.md#captiontext), [`lettering.font`](language/lettering.md#letteringfont), [`say.text`](language/script.md#saytext), [`script`](language/script.md#script), [`sfx.text`](language/script.md#sfxtext) |
 | Since | 0.16 |
 
-**Why it happens.** Lettering is measured and drawn from the same font, so a character that font cannot draw would be measured as a blank and drawn as nothing. Every balloon, caption and sound effect is read in the face that letters each of its characters -- regular for dialogue, italic for most captions, bold italic for a stressed word, the display face for a sound effect, or the face standing in for one the document did not name -- and a character that face has no glyph for, other than `.notdef`, is one finding at the text naming each, with its code point. The quotation marks Scenet adds to a `spoken` caption are read too, and said to be Scenet's. A combining mark is a character of its own: text is lettered as written, never normalised. A space may be missing: a face that lacks one sets it as wide as its own word space. So may a default-ignorable character such as a zero-width joiner or a variation selector, which a face that lacks it letters at no width. Neither is drawn.
+**Why it happens.** Lettering is measured and drawn from the same font, so a character that font cannot draw would be measured as a blank and drawn as nothing. Every balloon, caption and sound effect is read in the face that letters each of its characters -- regular for dialogue, italic for most captions, bold italic for a stressed word, the display face for a sound effect, or the face standing in for one the document did not name -- and a character that face has no glyph for, other than `.notdef`, is one finding at the text naming each, with its code point. The quotation marks Scenet adds to a `spoken` caption are read too, and said to be Scenet's. A letter and the combining marks after it are lettered as the one letter they make when the face has it; a mark of any other is a character of its own. A space may be missing: a face that lacks one sets it as wide as its own word space. So may a default-ignorable character such as a zero-width joiner or a variation selector, which a face that lacks it letters at no width. Neither is drawn.
 
-**How to fix it.** Letter the text in a face that has the character, named in `lettering.font`, or write it another way: an accented letter as the one precomposed character (`é`, U+00E9) rather than a letter and a combining mark.
+**How to fix it.** Letter the text in a face that has the character, named in `lettering.font`, or write the text without it. An accented letter reads the same written as one precomposed character (`é`, U+00E9) or as a letter and a combining mark, so writing it the other way does not help.
 
 Checked as `missing-glyph.panel.yaml`:
 
@@ -961,7 +962,7 @@ script:
 `scenet check missing-glyph.panel.yaml` says:
 
 ```text
-missing-glyph.panel.yaml:5:28: missing-glyph: '漢' (U+6F22) has no glyph in Source Sans Pro Regular, the regular face this balloon is lettered in, so it would not be drawn
+missing-glyph.panel.yaml:5:28: missing-glyph: '漢' (U+6F22) has no glyph in Comic Neue Regular, the regular face this balloon is lettered in, so it would not be drawn
 ```
 
 Fixed:
@@ -2569,6 +2570,53 @@ cast:
   ana: {figure: ana}
 script:
   - say: {by: ana, text: "Is it always this late?"}
+```
+
+### `crowded-lettering`
+
+| | |
+|---|---|
+| Level | note |
+| Says | The lettering did not fit as it is normally set, so it is set more closely |
+| Keys | [`lettering.size`](language/lettering.md#letteringsize), [`script`](language/script.md#script) |
+| Since | 0.18 |
+| In the gallery | [A panel too full](../gallery.md#a-panel-too-full) |
+
+**Why it happens.** Every balloon and caption is set in its best shape, with a clear margin, at the panel's type size. When there is no place in the panel for all of them so, the lettering gives way rather than the panel being refused, and in this order: a line is broken otherwise, the boxes are packed towards where reading starts, the margins come down, and last the type of the whole panel is set smaller, never under 15.75 units, 4.5 points in print. The first way in which it all fits, with no tail or burst drawn over other words, is taken, and the note names what was given up. When it all fits but no way, smaller type included, keeps every tail off the words, the note says that words are drawn over. A `lettering.size` you wrote is never changed. When nothing is enough, the panel is refused as `balloon-placement`.
+
+**How to fix it.** Use fewer words or a wider panel, or split the lines across two panels. Or keep it, if it reads well enough.
+
+Checked as `crowded-lettering.panel.yaml`:
+
+```{scenet-example}
+:gives: crowded-lettering
+:beside: examples/gallery
+
+# Valid, but a close-up leaves no place for this line as lettering is normally set.
+panel: {size: [600, 600]}
+camera: {shot: close_up}
+cast: {alice: {reference: alice}}
+script:
+  - say: {by: alice, kind: shout, text: "Nobody told me that the last train had already gone!"}
+```
+
+`scenet build crowded-lettering.panel.yaml` says:
+
+```text
+crowded-lettering.panel.yaml: note: crowded-lettering: the lettering did not fit as it is normally set, so it is set with other line breaks, less margin and type of 16.8 units instead of 21; use fewer words or a wider panel
+```
+
+Fixed:
+
+```{scenet-example}
+:beside: examples/gallery
+
+# A looser shot leaves the line its room.
+panel: {size: [600, 600]}
+camera: {shot: medium_shot}
+cast: {alice: {reference: alice}}
+script:
+  - say: {by: alice, kind: shout, text: "Nobody told me that the last train had already gone!"}
 ```
 
 ### `curved-tail`

@@ -728,16 +728,18 @@ _RULES: dict[str, Rule] = {
             "for one the document did not name -- and a character that face has no glyph "
             "for, other than `.notdef`, is one finding at the text naming each, with its "
             "code point. The quotation marks Scenet adds to a `spoken` caption are read "
-            "too, and said to be Scenet's. A combining mark is a character of its own: text "
-            "is lettered as written, never normalised. A space may be missing: a face that "
+            "too, and said to be Scenet's. A letter and the combining marks after it are "
+            "lettered as the one letter they make when the face has it; a mark of any other is "
+            "a character of its own. A space may be missing: a face that "
             "lacks one sets it as wide as its own word space. So may a default-ignorable "
             "character such as a zero-width joiner or a variation selector, which a face "
             "that lacks it letters at no width. Neither is drawn."
         ),
         help=(
             "Letter the text in a face that has the character, named in `lettering.font`, "
-            "or write it another way: an accented letter as the one precomposed character "
-            "(`\u00e9`, U+00E9) rather than a letter and a combining mark."
+            "or write the text without it. An accented letter reads the same written as one "
+            "precomposed character (`\u00e9`, U+00E9) or as a letter and a combining mark, so "
+            "writing it the other way does not help."
         ),
     ),
     "layout": Rule(
@@ -759,9 +761,14 @@ _RULES: dict[str, Rule] = {
         summary="A balloon or caption has no legal position",
         description=(
             "Every candidate position covered a face, left the panel, overlapped a "
-            "box already placed, or would have broken reading order."
+            "box already placed, or would have broken reading order. A shout or a thought "
+            "takes a larger balloon than speech does for the same words, since its outline "
+            "cuts the corners of the text."
         ),
-        help="Widen the panel, shorten the line, or split it across two panels.",
+        help=(
+            "Shorten the line, widen the panel, letter smaller with `lettering.size`, or split "
+            "the line across two panels."
+        ),
     ),
     "sfx-placement": Rule(
         summary="A sound effect has no legal position",
@@ -1056,6 +1063,26 @@ _COMPILE_NOTES: dict[CompileNoteRule, Rule] = {
         help=(
             "Lean the tier less, or frame the shot so the face is clear of the cut: a looser "
             "shot, or the face further from the slanted side."
+        ),
+        level="note",
+    ),
+    "crowded-lettering": Rule(
+        summary="The lettering did not fit as it is normally set, so it is set more closely",
+        description=(
+            "Every balloon and caption is set in its best shape, with a clear margin, at the "
+            "panel's type size. When there is no place in the panel for all of them so, the "
+            "lettering gives way rather than the panel being refused, and in this order: a line "
+            "is broken otherwise, the boxes are packed towards where reading starts, the margins "
+            "come down, and last the type of the whole panel is set smaller, never under 15.75 "
+            "units, 4.5 points in print. The first way in which it all fits, with no tail or burst "
+            "drawn over other words, is taken, and the note names what was given up. When it all "
+            "fits but no way, smaller type included, keeps every tail off the words, the note says "
+            "that words are drawn over. A `lettering.size` you wrote is never changed. When "
+            "nothing is enough, the panel is refused as `balloon-placement`."
+        ),
+        help=(
+            "Use fewer words or a wider panel, or split the lines across two panels. Or keep it, "
+            "if it reads well enough."
         ),
         level="note",
     ),

@@ -463,7 +463,7 @@ def _lettering(
         return [Mark(owner, Text(tuple(placed), baseline, font_size), fill=ink)]
     drawn: list[Mark] = []
     for run in placed:
-        for character, origin in zip(run.run.text, run.origins, strict=True):
+        for character, origin in zip(run.letters, run.origins, strict=True):
             if run.metrics.outline(character):
                 glyph = Glyph(run.metrics, character, origin, baseline, run.scale)
                 drawn.append(Mark(owner, glyph, fill=ink))
@@ -493,7 +493,7 @@ def _balloon(balloon: CoreBalloon, family: Faces, *, live_text: bool) -> list[Ma
     elif balloon.kind is BalloonKind.THOUGHT:
         outline = Ellipse(*geometry.ellipse(box))
     else:
-        outline = Rect(box.x, box.y, box.width, box.height, geometry.corner_radius(box))
+        outline = Rect(box.x, box.y, box.width, box.height, geometry.corner_radius(balloon))
     dash = WHISPER_DASH if balloon.kind is BalloonKind.WHISPER else ()
     drawn.append(_outlined(owner, outline, dash=dash))
 

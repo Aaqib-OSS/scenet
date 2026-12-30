@@ -19,7 +19,8 @@ import itertools
 import math
 import re
 import threading
-from collections.abc import Iterator, Sequence
+import unicodedata
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from importlib.resources import files
 from pathlib import Path
@@ -57,6 +58,10 @@ PADDING_FACTOR = 0.55
 # that a marginally better aspect ratio cannot justify breaking a short phrase.
 LINE_PENALTY = 0.08
 
+#: How many other shapes `line_breaks` proposes after the best one. Each is a balloon to look
+#: for a place for, so it bounds the work a panel with no room can ask for.
+OTHER_BREAKS = 8
+
 # Weight on line-length imbalance. Comic lettering balances lines; a short line
 # stranded beneath a long one reads as an accident even when the block as a whole is
 # well proportioned.
@@ -68,31 +73,42 @@ RAGGEDNESS_WEIGHT = 0.3
 #: are part of what one release of Scenet is, so they ship in its wheel.
 SHIPPED_FONTS = Path(str(files("scenet").joinpath("fonts")))
 
-#: The regular face: Source Sans Pro, by Paul D. Hunt for Adobe, version 2.020.
-DEFAULT_FONT_PATH = SHIPPED_FONTS / "source-sans-pro" / "SourceSansPro-Regular.ttf"
+#: The regular face: Comic Neue, by Craig Rozynski and Hrant Papazian, version 2.003, with
+#: the letters it lacks added by `scripts/build_lettering_face.py`. Drawn after the way
+#: comics are lettered, in mixed case, with an italic and a bold italic of its own.
+DEFAULT_FONT_PATH = SHIPPED_FONTS / "comic-neue" / "ComicNeue-Regular.ttf"
 
 #: The italic face of the same family, for the caption kinds letterers set in italic.
 #: A real font file rather than a skew transform: a synthetic oblique measures as the
 #: roman face and draws as neither, which is exactly the disagreement between
 #: measurement and rendering this module exists to prevent.
-ITALIC_FONT_PATH = SHIPPED_FONTS / "source-sans-pro" / "SourceSansPro-It.ttf"
+ITALIC_FONT_PATH = SHIPPED_FONTS / "comic-neue" / "ComicNeue-Italic.ttf"
 
 #: The bold italic face of the same family, for emphasis. Blambot: "There's almost no
 #: plain bold in comics dialogue. Typically, bold italic is used when emphasis is placed
 #: on a word." A real file for the same reason the italic is one.
-BOLD_ITALIC_FONT_PATH = SHIPPED_FONTS / "source-sans-pro" / "SourceSansPro-BoldIt.ttf"
+BOLD_ITALIC_FONT_PATH = SHIPPED_FONTS / "comic-neue" / "ComicNeue-BoldItalic.ttf"
 
 #: The display face sound effects are lettered in: Bangers, by Vernon Adams, drawn in the
 #: manner of mid-century comic cover lettering. Not of the same family, and not meant to
 #: be -- a sound effect is letters treated as picture, not as text.
 DISPLAY_FONT_PATH = SHIPPED_FONTS / "bangers" / "Bangers-Regular.ttf"
 
-#: The shipped family, face by face.
+#: The family a document that names no font is lettered in, face by face.
 SHIPPED_FACES: dict[Face, Path] = {
     Face.REGULAR: DEFAULT_FONT_PATH,
     Face.ITALIC: ITALIC_FONT_PATH,
     Face.BOLD_ITALIC: BOLD_ITALIC_FONT_PATH,
     Face.DISPLAY: DISPLAY_FONT_PATH,
+}
+
+#: The text faces a document that named no font was lettered in up to 0.17: Source Sans Pro,
+#: by Paul D. Hunt for Adobe. Nothing is compiled in them now. They ship because a Panel Core
+#: names its faces by the digest of their files, and one written then is drawn only in these.
+FORMER_FACES: dict[Face, Path] = {
+    Face.REGULAR: SHIPPED_FONTS / "source-sans-pro" / "SourceSansPro-Regular.ttf",
+    Face.ITALIC: SHIPPED_FONTS / "source-sans-pro" / "SourceSansPro-It.ttf",
+    Face.BOLD_ITALIC: SHIPPED_FONTS / "source-sans-pro" / "SourceSansPro-BoldIt.ttf",
 }
 
 #: A run of text in one face: what a line of lettering is made of.
@@ -175,6 +191,23 @@ def ignorable(character: str) -> bool:
     """
     point = ord(character)
     return any(first <= point <= last for first, last in DEFAULT_IGNORABLE)
+
+
+#: The Unicode character database as it was in version 3.2, which every Python carries for
+#: internet names. What a letter and a mark make has not changed since, by Unicode's own
+#: stability policy, but for scripts added later; and what is drawn must not follow the
+#: tables of the Python that runs it.
+_UNICODE = unicodedata.ucd_3_2_0
+
+#: The first combining mark. A text with nothing from here on is lettered as it stands.
+_FIRST_MARK = "\u0300"
+
+
+def _made_of(letter: str, mark: str) -> str | None:
+    """The one letter a letter and a mark make, or `None` when they make none."""
+    made = _UNICODE.normalize("NFC", letter + mark)
+    # A newer Python composes letters 3.2 did not have, and says they had no category.
+    return made if len(made) == 1 and _UNICODE.category(made) != "Cn" else None
 
 
 #: GPOS lookup types, from the OpenType specification: pair adjustment, and the
@@ -1224,7 +1257,7 @@ class FontMetrics:
         >>> from scenet.solve.text import DEFAULT_FONT_PATH, FontMetrics
         >>> font = FontMetrics(DEFAULT_FONT_PATH)
         >>> font.family
-        'Source Sans Pro'
+        'Comic Neue'
 
     See Also:
         :class:`Font <scenet.lettering.Font>`, the font a compile is given.
@@ -1424,7 +1457,8 @@ class FontMetrics:
             >>> load_metrics().has("A"), load_metrics().has("\u6f22")
             (True, False)
         """
-        name = self._cmap.get(ord(character))
+        # `""` is what a mark drawn with its letter is drawn as: nothing.
+        name = self._cmap.get(ord(character)) if character else None
         if name is None:
             return False
         known = self._present.get(name)
@@ -1436,6 +1470,73 @@ class FontMetrics:
             raise self._unreadable("glyph order") from exc
         self._present[name] = found
         return found
+
+    def letters(self, text: str) -> tuple[str, ...]:
+        r"""What each character of a text is drawn as: itself, but for a mark its letter takes.
+
+        `é` may be written as one character or as `e` and U+0301. The two are the same text,
+        and the face draws the first as one glyph, its accent where the designer put it. So a
+        letter and the marks after it are drawn as the one letter they make, when the face
+        has it: that letter in the letter's place, and `""`, nothing, in each mark's. As many
+        marks are taken as the face has a letter for; any other stays a character of its own.
+
+        The one answer to what is drawn, which measuring, drawing, print and the
+        `missing-glyph` check all ask. The text itself is left as it was written.
+
+        Args:
+            text: The characters, all in this face.
+
+        Returns:
+            One entry for each character of `text`.
+
+        Example:
+            >>> from scenet.solve.text import load_metrics
+            >>> load_metrics().letters("Cafe\u0301!")
+            ('C', 'a', 'f', '\xe9', '', '!')
+        """
+        letters = list(text)
+        if not text or max(text) < _FIRST_MARK:
+            return tuple(letters)
+        start = 0
+        while start < len(text):
+            end = start + 1
+            while end < len(text) and _UNICODE.combining(text[end]):
+                end += 1
+            if end - start > 1:
+                letters[start], taken = self._composed(text[start:end])
+                for index in taken:
+                    letters[start + index] = ""
+            start = end
+        return tuple(letters)
+
+    def _composed(self, cluster: str) -> tuple[str, tuple[int, ...]]:
+        """The letter of this face that takes the most of the marks written after a letter.
+
+        Marks on different sides of a letter may be written in either order, so they are
+        tried in Unicode's canonical one; a mark never passes another on its own side.
+
+        Returns:
+            The letter, and where the marks it takes are in `cluster`.
+        """
+        # Every letter reached: the marks it took, and the side of the last one it left.
+        reached: dict[str, tuple[tuple[int, ...], int]] = {cluster[0]: ((), 0)}
+        for index in sorted(
+            range(1, len(cluster)), key=lambda index: _UNICODE.combining(cluster[index])
+        ):
+            side = _UNICODE.combining(cluster[index])
+            for letter, (taken, left) in list(reached.items()):
+                made = None if left == side else _made_of(letter, cluster[index])
+                reached[letter] = (taken, side)
+                if made is not None:
+                    reached.setdefault(made, ((*taken, index), left))
+        return max(
+            (
+                (letter, taken)
+                for letter, (taken, _) in reached.items()
+                if not taken or self.has(letter)
+            ),
+            key=lambda found: len(found[1]),
+        )
 
     def _raw_advance(self, character: str) -> int:
         if self.has(character):
@@ -1512,6 +1613,29 @@ class FontMetrics:
                 raw += self._pair(first, second)
         return raw / self._units_per_em
 
+    def steps(self, text: str) -> list[float]:
+        """How far each character of a text moves the pen, in em units.
+
+        The :meth:`step` of what it is drawn as, kerned to the next one drawn. A mark drawn
+        with its letter moves it by nothing: the letter has moved it already.
+
+        Args:
+            text: The characters, all in this face.
+
+        Returns:
+            One distance for each character of `text`.
+        """
+        steps: list[float] = []
+        following: str | None = None
+        for letter in reversed(self.letters(text)):
+            if letter:
+                steps.append(self.step(letter, following))
+                following = letter
+            else:
+                steps.append(0.0)
+        steps.reverse()
+        return steps
+
     def measure(self, text: str, font_size: float) -> float:
         """Width of a string set at a given size, kerned.
 
@@ -1529,14 +1653,7 @@ class FontMetrics:
             >>> metrics.measure("mm", 100) > metrics.measure("ii", 100)
             True
         """
-        last = len(text) - 1
-        return (
-            sum(
-                self.step(character, text[index + 1] if index < last else None)
-                for index, character in enumerate(text)
-            )
-            * font_size
-        )
+        return sum(self.steps(text)) * font_size
 
     def line_height(self, font_size: float) -> float:
         """Baseline-to-baseline distance for a given type size.
@@ -1555,7 +1672,8 @@ class FontMetrics:
         """Each character's outline as SVG path data, with its `step` in em units.
 
         The step is the advance plus the kerning to the next character, so the outlines
-        advance by exactly what `measure` summed.
+        advance by exactly what `measure` summed. A mark drawn with its letter has no
+        outline of its own, and a step of nothing.
 
         Converting lettering to outlines rather than emitting `<text>` is what makes
         the output genuinely self-contained: no font to embed, no font to be missing,
@@ -1563,13 +1681,9 @@ class FontMetrics:
         cost is that the text is no longer selectable, which is why `--live-text`
         exists -- in the print PDF with the face embedded, so exactly.
         """
-        last = len(text) - 1
         return [
-            (
-                self.outline(character),
-                self.step(character, text[index + 1] if index < last else None),
-            )
-            for index, character in enumerate(text)
+            (self.outline(letter), step)
+            for letter, step in zip(self.letters(text), self.steps(text), strict=True)
         ]
 
     def outline(self, character: str) -> str:
@@ -1791,7 +1905,7 @@ class Typeface:
         >>> from scenet.ir import Face
         >>> from scenet.solve.text import Typeface
         >>> Typeface().face(Face.BOLD_ITALIC).path.name
-        'SourceSansPro-BoldIt.ttf'
+        'ComicNeue-BoldItalic.ttf'
     """
 
     regular: FontMetrics | None = None
@@ -1812,27 +1926,47 @@ class Typeface:
         # The regular face goes through the cache key every caller has always used.
         return load_metrics(None if face is Face.REGULAR else str(SHIPPED_FACES[face]))
 
+    def letters(self, text: Styled) -> tuple[str, ...]:
+        """What each character is drawn as, in its own face: see :meth:`FontMetrics.letters`.
+
+        A mark is taken by a letter of its own face only: two faces are two fonts.
+        """
+        return tuple(letter for run, face in text.runs for letter in self.face(face).letters(run))
+
+    def steps(self, text: Styled) -> list[float]:
+        """How far each character moves the pen, in em units, each in its own face.
+
+        Kerned within a face and never across a change of face: two faces are two fonts,
+        and a pair adjustment belongs to one font's pairs.
+        """
+        return [step for run, face in text.runs for step in self.face(face).steps(run)]
+
     def measure(self, text: Styled, font_size: float) -> float:
         """Width of styled text, each character measured in its own face.
 
-        Kerned within a face and never across a change of face: two faces are two fonts,
-        and a pair adjustment belongs to one font's pairs. Otherwise the same sum, in the
-        same order, as :meth:`FontMetrics.measure <scenet.solve.text.FontMetrics.measure>`,
-        so text in one face measures to the last bit exactly as the plain string does.
+        The same sum, in the same order, as
+        :meth:`FontMetrics.measure <scenet.solve.text.FontMetrics.measure>`, so text in one
+        face measures to the last bit exactly as the plain string does.
         """
-        characters, faces = text.text, text.faces
-        metrics = {face: self.face(face) for face in set(faces)}
-        last = len(characters) - 1
-        return (
-            sum(
-                metrics[face].step(
-                    character,
-                    characters[index + 1] if index < last and faces[index + 1] is face else None,
-                )
-                for index, (character, face) in enumerate(zip(characters, faces, strict=True))
-            )
-            * font_size
-        )
+        return sum(self.steps(text)) * font_size
+
+
+def former_typeface() -> Typeface:
+    """The family a document that named no font was lettered in up to 0.17: Source Sans Pro.
+
+    For what was drawn then and does not say in what: a Core of format 1 names no face.
+
+    Example:
+        >>> from scenet.ir import Face
+        >>> from scenet.solve.text import former_typeface
+        >>> former_typeface().face(Face.REGULAR).family
+        'Source Sans Pro'
+    """
+    return Typeface(
+        regular=load_metrics(str(FORMER_FACES[Face.REGULAR])),
+        italic=load_metrics(str(FORMER_FACES[Face.ITALIC])),
+        bold_italic=load_metrics(str(FORMER_FACES[Face.BOLD_ITALIC])),
+    )
 
 
 def _words(text: Styled) -> tuple[list[Styled], list[Face]]:
@@ -1976,7 +2110,7 @@ class _Runs:
         self, words: Sequence[Styled], gaps: Sequence[Face], typeface: Typeface, font_size: float
     ) -> None:
         self._begins: list[int] = []
-        self._ends: list[int] = []
+        ends: list[int] = []
         text: list[str] = []
         faces: list[Face] = []
         for index, word in enumerate(words):
@@ -1986,25 +2120,24 @@ class _Runs:
             self._begins.append(len(faces))
             text.append(word.text)
             faces.extend(word.faces)
-            self._ends.append(len(faces))
+            ends.append(len(faces))
         #: Every word on one line, of which each run is a slice.
         self.whole = Styled("".join(text), tuple(faces))
-        characters = self.whole.text
-        metrics = {face: typeface.face(face) for face in dict.fromkeys(faces)}
-        last = len(characters) - 1
-        # As `Typeface.measure` steps each: kerned to the next only in the same face.
-        self._ahead = [
-            metrics[face].step(
-                character,
-                characters[index + 1] if index < last and faces[index + 1] is face else None,
-            )
-            for index, (character, face) in enumerate(zip(characters, faces, strict=True))
-        ]
-        # A line's last character, which nothing follows on the line.
+        #: Where each word ends in it.
+        self._stops = tuple(ends)
+        letters = typeface.letters(self.whole)
+        # Where each word's last letter ends: the marks drawn with it move nothing.
+        for index, begin in enumerate(self._begins):
+            while ends[index] > begin and not letters[ends[index] - 1]:
+                ends[index] -= 1
+        self._ends = ends
+        # As `Typeface.measure` steps each.
+        self._ahead = typeface.steps(self.whole)
+        # A line's last letter, which nothing follows on the line.
         # An empty word ends a run on the space before it, and a run of it alone is empty.
         self._alone = {
-            end - 1: metrics[faces[end - 1]].step(characters[end - 1], None)
-            for end in self._ends
+            end - 1: typeface.face(faces[end - 1]).step(letters[end - 1], None)
+            for end in ends
             if end
         }
         self._font_size = font_size
@@ -2018,7 +2151,7 @@ class _Runs:
 
     def line(self, start: int, end: int) -> Styled:
         """Words `start` up to `end` set on one line, a single space between each."""
-        return self.whole.slice(self._begins[start], self._ends[end - 1])
+        return self.whole.slice(self._begins[start], self._stops[end - 1])
 
     def every_width(self) -> Iterator[float]:
         """The width of every run, by first word and then by last, as `width` gives each.
@@ -2137,6 +2270,11 @@ class _Runs:
         return end, width, wider
 
 
+#: One way of breaking a text: each line's first word and the word after its last, and how
+#: wide each line is.
+type _Wrapping = tuple[list[tuple[int, int]], list[float]]
+
+
 def layout_text(
     text: str | Styled,
     *,
@@ -2165,14 +2303,51 @@ def layout_text(
     family = typeface or Typeface()
     if metrics is not None:
         family = replace(family, regular=metrics)
+    return next(
+        line_breaks(text, font_size=font_size, typeface=family, target_aspect=target_aspect)
+    )
+
+
+def line_breaks(
+    text: str | Styled,
+    *,
+    font_size: float,
+    typeface: Typeface,
+    target_aspect: float = TARGET_ASPECT,
+) -> Iterator[TextBlock]:
+    """Every shape worth trying for a text, the best first.
+
+    The first is the one `layout_text` sets. After it comes the best shaped block of each
+    other number of lines, best first and at most `OTHER_BREAKS` of them: a crowded panel may
+    have room for a wide balloon or a narrow one where it has none for the best shaped.
+
+    Args:
+        text: Plain text, set in the regular face, or styled text from `styled`.
+        font_size: Type size in panel units.
+        typeface: The family to measure in.
+        target_aspect: The width-to-height ratio the blocks aim for.
+
+    Yields:
+        The blocks, each worked out only when it is asked for.
+
+    Example:
+        >>> from scenet.solve.text import Typeface, line_breaks
+        >>> for block in line_breaks("We have to go.", font_size=24.0, typeface=Typeface()):
+        ...     print(block.lines)
+        ('We have to', 'go.')
+        ('We have to go.',)
+        ('We', 'have to', 'go.')
+        ('We', 'have', 'to', 'go.')
+    """
     content = Styled.of(text) if isinstance(text, str) else text
     words, gaps = _words(content)
     base = content.faces[0] if content.faces else Face.REGULAR
-    line_height = family.face(base).line_height(font_size)
+    line_height = typeface.face(base).line_height(font_size)
     if not words:
-        return TextBlock((), 0.0, 0.0, font_size, line_height, ())
+        yield TextBlock((), 0.0, 0.0, font_size, line_height, ())
+        return
 
-    runs = _Runs(words, gaps, family, font_size)
+    runs = _Runs(words, gaps, typeface, font_size)
     widest_word = max(runs.width(index, index + 1) for index in range(len(words)))
 
     def block(
@@ -2190,7 +2365,7 @@ def layout_text(
             tuple(line.runs for line in lines) if faces else (),
         )
 
-    def wrappings() -> Iterator[tuple[list[tuple[int, int]], list[float]]]:
+    def wrappings() -> Iterator[_Wrapping]:
         # Every run's width is a measure at which the wrapping may change, and between two
         # of them it cannot: those are the measures worth trying (`candidate_measures`).
         # Tried in order from the widest word up, as the search always did, but only where
@@ -2206,27 +2381,40 @@ def layout_text(
                 return
             measure = overflow
 
-    chosen = cheapest(
-        (wrapping, _shape_score(block(*wrapping, faces=False), target_aspect))
-        for wrapping in wrappings()
-    )
-    if chosen is not None:
-        return block(*chosen, faces=True)
+    def best_shaped(found: Iterable[_Wrapping]) -> _Wrapping | None:
+        return cheapest(
+            (wrapping, _shape_score(block(*wrapping, faces=False), target_aspect))
+            for wrapping in found
+        )
 
-    # Only reachable if every candidate measure was narrower than the longest
-    # word -- a single word longer than any proposed line. Set it on one line and
-    # let the balloon be as wide as it must be; refusing to letter a long word
-    # would be worse than an over-wide balloon.
-    whole = runs.line(0, len(words))
-    return TextBlock(
-        (whole.text,),
-        widest_word,
-        line_height,
-        font_size,
-        line_height,
-        (widest_word,),
-        (whole.runs,),
-    )
+    best = best_shaped(wrappings())
+    if best is None:
+        # Only reachable when every wrapping scores as no shape at all: a text whose letters
+        # have no width. It is set on one line.
+        whole = runs.line(0, len(words))
+        yield TextBlock(
+            (whole.text,),
+            widest_word,
+            line_height,
+            font_size,
+            line_height,
+            (widest_word,),
+            (whole.runs,),
+        )
+        return
+    yield block(*best, faces=True)
+
+    by_lines: dict[int, list[_Wrapping]] = {}
+    for wrapping in wrappings():
+        by_lines.setdefault(len(wrapping[0]), []).append(wrapping)
+    del by_lines[len(best[0])]
+    others = [other for found in by_lines.values() if (other := best_shaped(found))]
+    for _ in range(OTHER_BREAKS):
+        following = best_shaped(others)
+        if following is None:
+            return
+        others.remove(following)
+        yield block(*following, faces=True)
 
 
 def _shape_score(block: TextBlock, target: float) -> float:

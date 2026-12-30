@@ -1,7 +1,7 @@
 """An author's lettering face, read from the font files a document declares.
 
-The shipped face is Source Sans Pro, which `THIRD_PARTY_NOTICES.md` already calls a
-placeholder; its files, and the display face's, are part of this package. The faces
+The shipped face is Comic Neue; its files, and the display face's, are part of this package,
+as are those of Source Sans Pro, the default up to 0.17, for the Cores that name them. The faces
 letterers actually use -- Blambot's, Comicraft's -- are commercial or free only on their own
 terms, so the project can never ship one; an author can declare one.
 `lettering: {font: ...}` names the files, and this module reads them.
@@ -36,6 +36,7 @@ from scenet.paths import Folder, read_relative
 from scenet.safe_yaml import echo, echo_quoted
 from scenet.solve.text import (
     CLOSING_QUOTE,
+    FORMER_FACES,
     OPENING_QUOTE,
     SHIPPED_FACES,
     ExtendedOutlinesError,
@@ -46,6 +47,7 @@ from scenet.solve.text import (
     ignorable,
     is_space,
     lettered,
+    load_metrics,
 )
 
 __all__ = [
@@ -163,13 +165,14 @@ def draw_lettering(
     met: dict[tuple[Face, str], None] = {}
     for index in range(len(script)):
         text = lettered(script, index)
-        met.update(dict.fromkeys(zip(text.faces, text.text, strict=True)))
+        met.update(dict.fromkeys(zip(text.faces, family.letters(text), strict=True)))
     # By the bytes of its file, as print embeds it: each letter with the face first setting it.
     shipped = set(SHIPPED_FACES.values())
     files: dict[str, tuple[FontMetrics, dict[str, Face]]] = {}
     for face, character in met:
         # No renderer draws any other white space: a line breaks there, or a space is drawn.
-        if character.isspace() and character != " ":
+        # Nor a mark its letter has taken.
+        if not character or (character.isspace() and character != " "):
             continue
         metrics = family.face(face)
         if metrics.path not in shipped:
@@ -287,7 +290,7 @@ class Font:
         >>> from scenet.solve.text import DEFAULT_FONT_PATH
         >>> font = Font.from_bytes(DEFAULT_FONT_PATH.read_bytes())
         >>> font.family, font.style
-        ('Source Sans Pro', 'Regular')
+        ('Comic Neue', 'Regular')
         >>> said = "cast: {a: {reference: alice}}\nscript: [{say: {by: a, text: Hi.}}]"
         >>> result = scenet.compile_panel(said, font=font)
         >>> result.core.fonts["regular"].sha256 == font.sha256
@@ -422,13 +425,17 @@ def typeface_for(spec: LetteringSpec, base: Folder | None) -> Lettering:
 def shipped_by_digest() -> dict[str, FontMetrics]:
     """The faces this Scenet ships, by the digest of their files: what a Core names them by.
 
+    The faces of the default family, and those of the one before it, which a Core compiled by
+    an earlier release names.
+
     Example:
         >>> from scenet.lettering import shipped_by_digest
-        >>> sorted(font.family for font in shipped_by_digest().values())
-        ['Bangers', 'Source Sans Pro', 'Source Sans Pro', 'Source Sans Pro']
+        >>> sorted({font.family for font in shipped_by_digest().values()})
+        ['Bangers', 'Comic Neue', 'Source Sans Pro']
     """
     shipped = Typeface()
-    return {metrics.sha256: metrics for metrics in map(shipped.face, Face)}
+    former = (load_metrics(str(path)) for path in FORMER_FACES.values())
+    return {metrics.sha256: metrics for metrics in (*map(shipped.face, Face), *former)}
 
 
 def typeface_of(core: PanelCore, resources: Mapping[str, bytes] | None = None) -> Typeface:
@@ -511,8 +518,10 @@ def missing_glyphs(
     a spoken caption included. A character is there when the face has a glyph for it, not
     `.notdef`. A space may be missing, for the face sets it as wide as its word space; so
     may a default-ignorable character such as a joiner or a variation selector, which takes
-    no room. Neither is drawn. A combining mark is a
-    character of its own: the text is lettered as written, never normalised.
+    no room. Neither is drawn. A letter
+    and the marks after it are read as the one letter they make, when the face has it, as
+    :meth:`FontMetrics.letters <scenet.solve.text.FontMetrics.letters>` says; any other mark
+    is a character of its own.
 
     Args:
         script: A panel's script.
@@ -530,15 +539,15 @@ def missing_glyphs(
         >>> [(path, message)] = missing_glyphs((SayEvent(by="a", text="Kanji \u6f22"),), Typeface())
         >>> path
         ('script', 0, 'say', 'text')
-        >>> "U+6F22" in message and "Source Sans Pro Regular" in message
+        >>> "U+6F22" in message and "Comic Neue Regular" in message
         True
     """
     found: list[tuple[tuple[str | int, ...], str]] = []
     for index, event in enumerate(script):
         text = lettered(script, index)
         lacking: dict[Face, list[str]] = {}
-        for character, face in zip(text.text, text.faces, strict=True):
-            if is_space(character) or ignorable(character):
+        for character, face in zip(family.letters(text), text.faces, strict=True):
+            if not character or is_space(character) or ignorable(character):
                 continue
             if family.face(face).has(character):
                 continue
