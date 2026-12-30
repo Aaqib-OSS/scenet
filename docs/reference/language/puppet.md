@@ -161,7 +161,9 @@ puppet's units:
 increase downward. A shot that names a landmark the puppet leaves out crops at the next one it
 declares below, so it shows more, never less: the
 [landmark requirements](../asset_contract.md#landmark-requirements) give the table. What each shot
-does with them is in [Shot types](../shot_types.md). See [the example](#a-puppet-file).
+does with them is in [Shot types](../shot_types.md). They are those of
+`standing_neutral`: [a pose moves them](../shot_types.md#a-figure-in-a-pose). See
+[the example](#a-puppet-file).
 
 ## `landmarks.head_top`
 
@@ -806,7 +808,8 @@ Named poses, each a set of joint angles, in degrees. Every puppet declares the c
 Named poses, each a mapping of joint to angle, in degrees, that a cast member selects with
 [`pose`](cast.md#castidpose). A joint a pose leaves out keeps its rest angle. `standing_neutral` is
 required of every puppet, since it is what a member gets when it names no pose, and every joint a
-pose names must be declared. See [the example](#a-puppet-file).
+pose names must be declared. What ends lowest in a pose rests on the floor. See
+[the example](#a-puppet-file).
 
 ## `expressions`
 

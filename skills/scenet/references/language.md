@@ -931,8 +931,8 @@ it to: everyone is drawn smaller, by one factor, and more of each body comes int
 camera's `pullback`. Non-overlap is required and the shot is not, so the shot is what gives way.
 A lone figure retreats too when the shot shows all of it, crop line at its feet, and it is wider
 than the panel; at a tighter shot it runs off the edges, as a close-up should. It also retreats
-where figures on one ground line could not all be framed: a short one that would drop below the
-panel, or, at a shot of the feet, anybody whose feet would
+where figures on one ground line could not all be framed: a short or a seated one that would drop
+below the panel, or show less than the next closer shot does, or, at a shot of the feet, anybody whose feet would
 ([Figures on one ground line](https://creatoan.github.io/scenet/reference/shot_types.html#figures-on-one-ground-line)).
 
 ![Four characters asked for in a close-up, the camera stepped back so that all four fit](https://creatoan.github.io/scenet/images/gallery/10-crowd-pullback.svg)
@@ -4517,7 +4517,9 @@ puppet's units:
 increase downward. A shot that names a landmark the puppet leaves out crops at the next one it
 declares below, so it shows more, never less: the
 [landmark requirements](https://creatoan.github.io/scenet/reference/asset_contract.html#landmark-requirements) give the table. What each shot
-does with them is in [Shot types](https://creatoan.github.io/scenet/reference/shot_types.html). See [the example](#a-puppet-file).
+does with them is in [Shot types](https://creatoan.github.io/scenet/reference/shot_types.html). They are those of
+`standing_neutral`: [a pose moves them](https://creatoan.github.io/scenet/reference/shot_types.html#a-figure-in-a-pose). See
+[the example](#a-puppet-file).
 
 ### `landmarks.head_top`
 
@@ -5162,7 +5164,8 @@ Named poses, each a set of joint angles, in degrees. Every puppet declares the c
 Named poses, each a mapping of joint to angle, in degrees, that a cast member selects with
 [`pose`](#castidpose). A joint a pose leaves out keeps its rest angle. `standing_neutral` is
 required of every puppet, since it is what a member gets when it names no pose, and every joint a
-pose names must be declared. See [the example](#a-puppet-file).
+pose names must be declared. What ends lowest in a pose rests on the floor. See
+[the example](#a-puppet-file).
 
 ### `expressions`
 
