@@ -162,6 +162,17 @@ NOT_READ = {
     "FRONT_MATTER": "the front matter is YAML, read against the schemas by tests/written.py",
     "NUMBER_LIKE": "it tells a heading's label from a word, and is no form of its own",
     "RESERVED_NAMES": "the ids no cast member may take: writing one is an error",
+    "PANEL_WITH_NOTE": "the note after a panel's number is its description, on the same line",
+    "PAGE_AND_PANEL": "the two headings on its line are each read alone",
+    "SPREAD_HEADING": "a spread is read as one page, with a note, until it has a layout (#456)",
+    "SPREAD_SEPARATOR": "it parts a spread's two numbers, and is no form of its own",
+    "UNREAD_HEADING": "a line that is no heading, which a note names",
+    "LEADING_DIGITS": "it finds the number a note says to write, and is no form of its own",
+    "UNREAD_DIRECTIVE": "a line that is no directive, which a note names",
+    "ROMAN_NUMERAL": "a number is a number however it is written",
+    "PAGE_WORD": "it finds a line that opens no page, for an error to name",
+    "PANEL_WORD": "it finds the line a script with no panel is refused at",
+    "NUMBERED_ITEM": "a line of a script with no panel, which is refused",
     "EXTENSION_DIRECTIVE": "an extension, `@x-note:`, which writes nothing of the panel",
 }
 
@@ -455,7 +466,8 @@ def read(text: str) -> frozenset[str]:
         reading.lines.add("direction: rtl in the front matter")
     if document.title_page:
         reading.lines.add("a title page")
-    if document.page_notes:
+    # A heading's own parenthetical, `(splash)`, is kept there too, and is no prose under it.
+    if any(not line.startswith("(") for notes in document.page_notes.values() for line in notes):
         reading.lines.add("prose between a PAGE heading and its first panel")
     pages = document.layout.pages
     if len(pages) > 1:

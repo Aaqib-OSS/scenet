@@ -56,6 +56,8 @@ Each convention below has an example of its own there, written the way writers w
 |---|---|
 | `PANEL 1` | Starts a new panel. `PANEL 1:`, `PANEL 1.` and `Panel One` are the same panel. |
 | `Panel 1. Alice and Bob on a corner.` | Dark Horse's form: the panel, and its description on the same line. |
+| `PANEL 1 (wide)` | The panel, with a note to the artist, which opens its description. `PANEL 1 (wide). Maya waits.` too. |
+| `PAGE 1, PANEL 1` | Both headings on one line. Under a page that is already open, it only starts the panel. |
 | `@shot: full_shot` | A directive. `@shot` and `@angle` set the camera; anything else sets a top-level panel key. Each is written once per panel: a second is reported, not quietly kept. |
 | `ALICE` (all caps, alone) | The lines after it, up to a blank line, are one speech by `ALICE`. |
 | `BOB (small)` | Muttered: smaller type, in a balloon that keeps its room. `(weak)` is the same. |
@@ -75,9 +77,35 @@ Each convention below has an example of its own there, written the way writers w
 | Anything else | Prose. Preserved, never interpreted. |
 | `PAGE ONE` | Starts a page: the panels under it are laid out on it. See [Pages](#pages). |
 | `PAGE ONE (five panels)` | Dark Horse's form: the page, and how many panels it has. A count its panels do not match is a `panel-count` note. |
+| `PANEL 2` right under `ALICE: Hello.` | A panel: a heading of a word and a number ends the speech. |
+| `PANEL 2 (wide)` right under `ALICE: Hello.` | Part of the speech, with a `looks-like-heading` note: a blank line above it makes it a panel. |
+| `PAGES TWO-THREE` | A double-page spread, laid out as one page for now, with a `pages-as-one-page` note. See [Pages](#pages). |
 | `@tiers: 2 1 2` | Right after a PAGE heading: how many panels each tier of that page holds, from the top. |
 | `## PANEL 2`, `**PANEL 2**`, `---` | Markdown: the markers are stripped and the heading read; a horizontal rule is a blank line. |
 | Before the first heading | The title page: the writer's name and address, the title. Kept, never interpreted. |
+
+**The name of a shot or an angle may be written as you would say it**: `@shot: Close Up`,
+`close-up` and `close_up` are the same shot, as `Plan d'ensemble` and `plan d'ensemble` are.
+
+**A line that only looks like a heading or a directive is prose, and a note says so.** `PANEL 2 Maya
+climbs.` has no full stop after its number, so it opens no panel: `looks-like-heading`. `@shot
+medium_shot` has no colon, and `@shot:` alone no value, so neither sets the shot:
+`looks-like-directive`. A sentence that names a panel, `Panel 2 mirrors it.`, is left alone.
+
+**A heading's words are also how a sentence goes on**, on a line you wrapped by hand, so how a line
+is set and what is above it count:
+
+| Written | Read as |
+|---|---|
+| `PANEL 2`, `Panel two. It is dark.`, `Page 3` | A heading anywhere, right under a speech too. |
+| `PANEL 2 (wide)`, `PANEL TWENTY ONE`, `PAGES 2-3`, `PAGE 2 AND 3`, `PAGE 1, PANEL 2` | A heading, but not in a speech: `Case six (the empty one).` under a cue is spoken. |
+| `panel 2`, `pages 4 and 5.` | In lower case, a heading only with nothing right above it but a blank line, a rule or another heading. |
+| `## panel 2`, `**panel 2**` | A heading: the Markdown says so. |
+| `Page IV`, `Panel II. The sea.` | A heading: a Roman numeral is a number, and names it as written. |
+| `PAGE ALPHA`, `PANEL A` | A heading. A name that is a word needs `PAGE` or `PANEL` in capitals: `Page turn.` is prose. |
+
+The words stay where they were written, and a `looks-like-heading` note says what would make them a
+heading: mostly a blank line above.
 
 The one detail that trips people up: **a speaker cue is recognised by the name being all
 caps, not the whole line.** `BOB (whisper)` qualifies, because only `BOB` is tested. Capitals
@@ -166,7 +194,8 @@ THEO (whisper):
   last panel of the page before, which is where it used to end up.
 - **`PAGE ONE (five panels)`** states the count. When the panels under it number something
   else, a heading has usually been missed, so it is a `panel-count` note. Any other
-  parenthetical, `(splash)` say, is a note to the artist, and is not read as a count.
+  parenthetical, `(splash)` say, is a note to the artist, kept with the prose under the
+  heading and not read as a count.
 - **`Panel 1.` with its description on the same line** is a heading when the label looks
   like a number — digits, digits and a letter, one letter, or a number in words — so
   that `Panel shows Alice.` stays the sentence it is.
@@ -286,6 +315,15 @@ counts must add up to the page's panels; when they do not, or `@tiers:` is writt
 it is a `page-layout` error at its line. Anything finer — a panel twice as wide, a tier taller than
 the rest, columns, insets, slants, a panel that bleeds past the trim — is a scene's `pages:`; see
 [Compose a page](compose_a_page.md).
+
+**A double-page spread is laid out as one page for now.** `PAGES TWO-THREE (double-page spread)`,
+`PAGE 2-3`, `PAGES 2 AND 3` or `PLANCHES 2-3` opens one page named `2-3`, as wide as any other, whose
+panels share its tiers, and a `pages-as-one-page` note says so. A later version may lay a spread out
+as two facing pages.
+
+A spread is two pages in a row. `PAGE` always opens one page, so `PAGE 4-9` is one page named `4-9`,
+with the same note: if you mean six pages, give each a heading. `PAGES 4-9` opens none and is
+noted as `looks-like-heading`, since `Pages 1-22` on a title page is only how long the script is.
 
 **The front matter's `page:` sets the format** every page shares: its size, margin, gutters and
 bleed.

@@ -829,6 +829,49 @@ _RULES: dict[str, Rule] = {
         help="If it is dialogue, put the line under its cue, inside a panel; if not, ignore it.",
         level="note",
     ),
+    "looks-like-heading": Rule(
+        summary="A line in a comic script opens like a heading but is not read as one",
+        description=(
+            "A line opens as `PANEL 2 Maya climbs.` does, with a heading's word in capitals "
+            "and a number, and goes on as no heading may; or names pages that are no spread, "
+            "`PAGES 4-9`; or is `PANEL 2 (wide)` with no blank line between it and a speech; or "
+            "is in lower case under a line of text, as `pages 4 and 5.` is when a sentence is "
+            "wrapped; or has a word for its name, `Page turn.`, without `PAGE` in capitals. It "
+            "is read as text, so the lines under it stay in the panel above."
+        ),
+        help=(
+            "If it is a heading, write it as the note says: with a full stop after its number, "
+            "`PANEL 2. Maya climbs.`, with a blank line above it, or in capitals. If it is a "
+            "sentence, nothing is wrong."
+        ),
+        level="note",
+    ),
+    "looks-like-directive": Rule(
+        summary="A line in a comic script is set like a directive but sets nothing",
+        description=(
+            "A line opens with the name of a directive, `@shot medium_shot`, in capitals or "
+            "not, but has no colon after it, or has no value on its line. It is read as text, "
+            "and nothing is set. Any other name after an `@` is somebody's, and is not noted."
+        ),
+        help=(
+            "Write the directive with a colon, and its value on the same line: `@shot: "
+            "medium_shot`."
+        ),
+        level="note",
+    ),
+    "pages-as-one-page": Rule(
+        summary="A heading that names several pages is laid out as one page",
+        description=(
+            "A heading opens a spread, `PAGES TWO-THREE` or `PAGE 2-3`, or names more pages, "
+            "`PAGE 4-9`. Its panels are laid out on one page, as wide as any other, named by "
+            "both numbers. A later version may lay a spread out as two facing pages."
+        ),
+        help=(
+            "Nothing is wrong with a spread. To lay the panels out on a page each, give each "
+            "page a heading of its own, `PAGE 4`."
+        ),
+        level="note",
+    ),
     "file-read": Rule(
         summary="A file a call names cannot be read",
         description=(

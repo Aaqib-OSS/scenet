@@ -53,6 +53,12 @@ export const scriptLanguageConfiguration: Monaco.languages.LanguageConfiguration
 const anyCase = (word: string): string =>
   [...word].map((letter) => `[${letter.toUpperCase()}${letter.toLowerCase()}]`).join("");
 const oneOf = (words: readonly string[]): string => words.map(anyCase).join("|");
+/**
+ * One of `words` with a capital: the headings of more than a word and a number are read only
+ * so, since `pages 4 and 5.` is how a wrapped sentence goes on.
+ */
+const oneCapitalised = (words: readonly string[]): string =>
+  words.map((word) => word.charAt(0).toUpperCase() + anyCase(word.slice(1))).join("|");
 
 const UNITS = [
   "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
@@ -74,6 +80,14 @@ const NUMBER_PHRASE = String.raw`(?:(?:${oneOf(TENS)})(?:[ \t-]+(?:${oneOf(ONE_T
  * letter, one letter, or a number in a word -- so `Panel shows Alice.` stays prose.
  */
 const NUMBER_LIKE = String.raw`(?:\d+\p{L}?|(?:${oneOf(TENS)}|${oneOf(UNITS)}|${oneOf(FRENCH)})(?!\p{L})|\p{L}(?!\p{L}))`;
+/** A page's number where nothing else may stand in its place: `1`, `TWENTY ONE`, `DIX-SEPT`. */
+const PAGE_NUMBER = String.raw`(?:\d+|(?:${NUMBER_PHRASE}|${anyCase("dix")}[ \t-]+(?:${oneOf(["sept", "huit", "neuf"])})|${oneOf(FRENCH)})(?!\p{L}))`;
+/** A panel's number: `1`, `4B`, `C`, `TWENTY ONE`. */
+const PANEL_NUMBER = String.raw`(?:(?:${NUMBER_PHRASE}|${anyCase("dix")}[ \t-]+(?:${oneOf(["sept", "huit", "neuf"])}))(?!\p{L})|${NUMBER_LIKE})`;
+/** The two numbers of a spread, `TWO-THREE`, `2 AND 3`. */
+const SPREAD_LABEL = String.raw`${PAGE_NUMBER}(?:\s*[-–—/&,]\s*|\s+(?:${oneOf(["and", "to", "et", "à"])})\s+)${PAGE_NUMBER}`;
+/** `(wide)`, or `(wide). Maya waits.`: a note after a panel's number, which opens its description. */
+const NOTED = String.raw`\([^)]*\)(?:\s*[.:—–\-]\s*\S.*)?`;
 /** A page's label: a number in words, `TWENTY ONE`, or one token, `3A`. */
 const PAGE_LABEL = String.raw`${NUMBER_PHRASE}(?=\s*(?:\(|[.:*_]|$))|[^\s:()]+?`;
 /** Markdown a writer may put around a heading: `## ` before it, `**` around it. */
@@ -93,15 +107,15 @@ const PAGE = unicode(
 );
 // `PANEL 1` alone, and Dark Horse's `Panel 1. Alice and Bob on a corner.`
 const PANEL = unicode(
-  String.raw`^(\s*)(${MARKDOWN_OPEN})(${anyCase("panel")})(\s+)([^\s:]+?)(\s*[.:]?\s*)(${MARKDOWN_CLOSE})(\s*)$`,
+  String.raw`^(\s*)(${MARKDOWN_OPEN})(${anyCase("panel")})(\s+)(${NUMBER_PHRASE}(?=\s*(?:[.:*_]|$))|[^\s:]+?)(\s*[.:]?\s*)(${MARKDOWN_CLOSE})(\s*)$`,
 );
 // `CASE 2`, `VIGNETTE 3`: French panel headings alone on their line, with a number --
 // `CASE` is a word too.
 const FRENCH_PANEL = unicode(
-  String.raw`^(\s*)(${MARKDOWN_OPEN})(${oneOf(["case", "vignette"])})(\s+)(${NUMBER_LIKE})(\s*[.:]?\s*)(${MARKDOWN_CLOSE})(\s*)$`,
+  String.raw`^(\s*)(${MARKDOWN_OPEN})(${oneOf(["case", "vignette"])})(\s+)(${PANEL_NUMBER})(\s*[.:]?\s*)(${MARKDOWN_CLOSE})(\s*)$`,
 );
 const PANEL_DESCRIBED = unicode(
-  String.raw`^(\s*)(${MARKDOWN_OPEN})(${oneOf(["panel", "case", "vignette"])})(\s+)(${NUMBER_LIKE})(\s*(?:[.:—–]|\s-)\s*)(\S.*)$`,
+  String.raw`^(\s*)(${MARKDOWN_OPEN})(${oneOf(["panel", "case", "vignette"])})(\s+)(${PANEL_NUMBER})(\s*(?:[.:—–]|\s-)\s*)(\S.*)$`,
 );
 const DIRECTIVE = /^(\s*)(@)(\w+)(\s*:\s*)(.+)$/;
 // A cue is a name in capitals, then any parentheticals and a colon, on a line of at most
@@ -158,6 +172,60 @@ const parentheticals = (token: string): Part[] => [
   part(String.raw`\)`, "delimiter"),
 ];
 const withOrWithout = (parts: Part[]): Part[][] => [parts, []];
+
+const HEADING_OPEN = part(MARKDOWN_OPEN, "keyword.markdown");
+const HEADING_CLOSE = part(MARKDOWN_CLOSE, "keyword.markdown");
+const GAP = part(String.raw`\s+`, "");
+const REST = part(String.raw`\s*`, "");
+const MARK = part(String.raw`\s*[.:]?\s*`, "delimiter");
+const PANEL_WORD = part(oneCapitalised(["panel", "case", "vignette"]), { token: "keyword.panel", switchTo: "@root" });
+const PANEL_LABEL = part(PANEL_NUMBER, "number.panel");
+const NOTE = [REST, part(NOTED, "comment.prose"), MARK];
+const PAGE_COUNT = [
+  part(String.raw`\s*\(`, "delimiter"),
+  part(String.raw`[^)]*`, "annotation.page-count"),
+  part(String.raw`\)`, "delimiter"),
+];
+
+// `PANEL 1 (wide)`: the note after the number opens the panel's description.
+const PANEL_NOTED: Rule = rule([LEAD, HEADING_OPEN, PANEL_WORD, GAP, PANEL_LABEL, ...NOTE]);
+// `PAGES TWO-THREE (double-page spread)`, `PLANCHES 2-3`: a spread, read as one page.
+const SPREADS: Rule[] = variants(withOrWithout(PAGE_COUNT)).map((optional) =>
+  rule([
+    LEAD,
+    HEADING_OPEN,
+    part(oneCapitalised(["pages", "planches"]), { token: "keyword.page", switchTo: "@root" }),
+    GAP,
+    part(SPREAD_LABEL, "string.page"),
+    ...optional,
+    MARK,
+    HEADING_CLOSE,
+    REST,
+  ]),
+);
+// `PAGE 1, PANEL 1`: both headings on one line, the panel's in any of its forms.
+const PANEL_ENDINGS: readonly Part[][] = [
+  NOTE,
+  [MARK, HEADING_CLOSE, REST],
+  [part(String.raw`\s*(?:[.:—–]|\s-)\s*`, "delimiter"), part(String.raw`\S.*`, "comment.prose")],
+];
+const PAGES_AND_PANELS: Rule[] = withOrWithout(PAGE_COUNT).flatMap((count) =>
+  PANEL_ENDINGS.map((ending) =>
+    rule([
+      LEAD,
+      HEADING_OPEN,
+      part(oneCapitalised(["page", "planche"]), { token: "keyword.page", switchTo: "@root" }),
+      GAP,
+      part(PAGE_NUMBER, "string.page"),
+      ...count,
+      part(String.raw`\s*[,.:;—–\-]?\s*`, "delimiter"),
+      PANEL_WORD,
+      GAP,
+      PANEL_LABEL,
+      ...ending,
+    ]),
+  ),
+);
 
 // `CAP: Later.`, `CAPTION (monologue)` with its text under it, Dark Horse's `CAP/ALICE`.
 const CAPTION_WORD = String.raw`(?:${oneOf(["caption", "cap", "récitatif", "recitatif", "narratif", "cartouche"])})(?![\p{L}\p{N}_])`;
@@ -260,6 +328,12 @@ const STRUCTURE: Rule[] = [
   ...INLINE_CUES,
 ];
 
+/**
+ * The headings that are words of a speech when they stand in one, `Case six (the empty one).`:
+ * a blank line ends it first.
+ */
+const LONGER_HEADINGS: Rule[] = [...PAGES_AND_PANELS, ...SPREADS, PANEL_NOTED];
+
 /** A directive, and the state it leaves the tokenizer in. */
 function directive(state: string): Rule {
   return [DIRECTIVE, ["", { token: "operator", switchTo: state }, "attribute.name", "delimiter", "attribute.value"]];
@@ -314,6 +388,7 @@ export const scriptMonarchTokens: Monaco.languages.IMonarchLanguage = {
     frontMatter: [[/^---[ \t\u00A0\u202F]*$/, { token: "meta.separator", switchTo: "@root", nextEmbedded: "@pop" }]],
 
     root: [
+      ...LONGER_HEADINGS,
       ...STRUCTURE,
       directive("@root"),
       ...CUES,
