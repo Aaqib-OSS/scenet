@@ -315,22 +315,32 @@ class Origins:
 
     Attributes:
         shared: What every panel takes when it does not write it.
-        panels: Each panel as it is written, with what it takes from the panels it is `over:`.
+        panels: Each panel whole but for that, with what it takes from the panels it is `over:`.
+        written: Each panel as it is written, its `over:` the name of a panel here.
         as_written: A path in the document as read, made one in the document as written, whose
             collections may be lists.
     """
 
     shared: Mapping[str, Any] = field(default_factory=dict[str, Any])
     panels: Mapping[str, Mapping[str, Any]] = field(default_factory=dict[str, Mapping[str, Any]])
+    written: Mapping[str, Mapping[str, Any]] = field(default_factory=dict[str, Mapping[str, Any]])
     as_written: Callable[[tuple[str | int, ...]], tuple[str | int, ...]] = _as_read
+    #: What `writer` found, by path and panel, with how much of the path is written there: each
+    #: panel of a chain asks about the panels below it, and is told once.
+    _writers: dict[tuple[tuple[str | int, ...], bool], dict[str, tuple[str, int]]] = field(
+        default_factory=dict[tuple[tuple[str | int, ...], bool], dict[str, tuple[str, int]]],
+        init=False,
+        repr=False,
+        compare=False,
+    )
 
     def where(
         self, panel: tuple[str | int, ...], path: tuple[str | int, ...]
     ) -> tuple[str | int, ...]:
         """Where the document writes the value at `path` in a panel.
 
-        In the panel, which is at `panel`, `()` for a lone one; or at the top, for a value only
-        the top writes.
+        In the panel, which is at `panel`, `()` for a lone one; in the panel it is `over:` that
+        writes it; or at the top, for a value only the top writes.
 
         Example:
             >>> from scenet.frontends.positions import Origins
@@ -341,10 +351,73 @@ class Origins:
             >>> origins.where(("panels", "one"), ("cast", "a", "pose"))
             ('panels', 'one', 'cast', 'a', 'pose')
         """
-        own = self.panels.get(str(panel[-1])) if panel else None
-        if own is not None and path and from_the_top(path, self.shared, own):
-            return self.as_written(path)
-        return self.as_written((*panel, *path))
+        if not panel or not path:
+            return self.as_written((*panel, *path))
+        writer = self.writer(str(panel[-1]), path)
+        return self.as_written(path if writer is None else (*panel[:-1], writer, *path))
+
+    def writer(self, name: str, path: tuple[str | int, ...]) -> str | None:
+        """The panel that writes the value the panel `name` has at `path`; `None` for the top.
+
+        The nearest up its `over:` chain, itself first. For a value nobody writes, such as a key
+        that is missing, the nearest that writes what it is missing from: the member, the line.
+
+        Example:
+            >>> from scenet.frontends.positions import Origins
+            >>> panels = {"one": {"cast": {"a": {"pose": "x"}}}, "two": {"over": "one"}}
+            >>> origins = Origins(written=panels)
+            >>> origins.writer("two", ("cast", "a", "pose")), origins.writer("two", ("script",))
+            ('one', 'two')
+            >>> origins.writer("two", ("cast", "a", "reference"))
+            'one'
+        """
+        if name in self.panels and from_the_top(path, self.shared, self.panels[name]):
+            return None
+        # Up the chain to a panel whose answer needs no other's, or is known; then back down it.
+        # `over:` chains are read once they are known to end.
+        # A path to a key is equal to the path to a value of a key called `[key]`.
+        known = self._writers.setdefault((path, bool(path) and at_the_key(path[-1])), {})
+        chain: list[tuple[str, int]] = []
+        current: object = name
+        best = (name, -1)
+        while isinstance(current, str) and current in self.written:
+            if current in known:
+                best = known[current]
+                break
+            own = self.written[current]
+            depth, whole = _written_down_to(own, path)
+            chain.append((current, depth))
+            if whole:
+                break
+            current = own.get("over")
+        for panel, depth in reversed(chain):
+            # A tie is the nearer panel's, which wrote over the other.
+            if depth >= best[1]:
+                best = (panel, depth)
+            known[panel] = best
+        return best[0]
+
+
+def _written_down_to(own: Mapping[str, Any], path: tuple[str | int, ...]) -> tuple[int, bool]:
+    """How many steps of `path` a panel writes, and whether nothing it is over has a say.
+
+    That is so of a value it writes, and of a list, a `null` or a word above it: each is taken
+    whole over the one inherited, where a mapping is merged.
+    """
+    node: Any = own
+    whole = False
+    for depth, step in enumerate(path):
+        whole = whole or not isinstance(node, dict)
+        match node, step:
+            case dict(), _ if step in node:
+                node = node[step]
+            case list(), int() if 0 <= step < len(node):
+                node = node[step]
+            case _ if at_the_key(step):
+                continue
+            case _:
+                return depth, whole
+    return len(path), True
 
 
 def from_the_top(

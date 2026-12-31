@@ -44,7 +44,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import yaml
 from pydantic import ValidationError
@@ -85,7 +85,6 @@ from scenet.frontends.positions import (
     KEY,
     Origins,
     Region,
-    from_the_top,
     locate,
     whole_line,
 )
@@ -3989,13 +3988,14 @@ def _over_target(target: str, name: str, draft: _PanelDraft, names: Collection[s
 
 def _composed(
     panels: dict[str, _PanelDraft], source: Path | None
-) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     """Every panel as a whole document, its `@over:` chain resolved -- and beneath it.
 
     The same merge YAML's `over:` gets (`compose.resolve_overrides`): a panel's own
     directives win, and lists are replaced, never joined. A script panel always has its
     own `script`, possibly empty, so dialogue is never inherited -- only what the panel
     over it set up. Beneath is the same with no `null` applied (`compose.resolve_beneath`).
+    With both, each panel as it is written, its `over` the name of a panel.
 
     Raises:
         ScriptSyntaxError: Rule `composition`, at the `@over:` line, for a panel that does
@@ -4007,7 +4007,7 @@ def _composed(
             target = documents[name].get(OVER_KEY)
             if isinstance(target, str):
                 documents[name][OVER_KEY] = _over_target(target, name, draft, documents)
-        return resolve_overrides(documents), resolve_beneath(documents)
+        return resolve_overrides(documents), resolve_beneath(documents), documents
     except CompositionError as exc:
         name = str(exc.loc[1]) if len(exc.loc) > 1 else ""
         line = panels[name].directive_lines.get((OVER_KEY,)) if name in panels else None
@@ -4036,7 +4036,7 @@ def _validate(
     of its values each one writes, which the merged panels no longer say.
     """
     front_matter = declared.document
-    composed, standing = _composed(panels, source)
+    composed, standing, documents = _composed(panels, source)
     listed = {
         ("panels", name, *path): ("panels", name, *written)
         for name, draft in panels.items()
@@ -4045,6 +4045,7 @@ def _validate(
     origins = Origins(
         shared=front_matter,
         panels=composed,
+        written=documents,
         as_written=Lowered({}, written={**declared.written, **listed}).where,
     )
     drawn = _drawn(panels)
@@ -4081,15 +4082,16 @@ def _validate(
             for item in dropped
         )
         combined, written = _off_panel(settled, name, draft, notes, source, written=written)
+        said_at = partial(line_written, panels, origins, name)
         try:
             result[name] = PanelIR.model_validate(normalise(combined))
         except PanelSyntaxError as exc:
             if refused is not None:
                 refused[name] = RefusedPanel(combined, written)
                 continue
-            line = draft.line_of(exc.loc)
+            line, where = said_at(exc.loc)
             raise ScriptSyntaxError(
-                f"line {line}: in PANEL {name}: {exc.detail}",
+                f"line {line}: {where}: {exc.detail}",
                 source=source,
                 line=line,
                 rule=exc.rule,
@@ -4103,7 +4105,7 @@ def _validate(
             raise _first_fault(
                 exc,
                 name,
-                draft,
+                said_at,
                 source,
                 written,
                 place=partial(origins.where, ("panels", name)),
@@ -4111,30 +4113,29 @@ def _validate(
     return result, origins
 
 
-def from_front_matter(
-    path: tuple[str | int, ...], declared: Mapping[str, Any], written: Mapping[str, Any]
-) -> bool:
-    """Whether a fault a panel found is the front matter's, to report once, there.
+class _HasLines(Protocol):
+    """What says the line a path within one panel is written on: a draft, or its lines."""
 
-    It is when the front matter writes the value at `path` and the panel's directives, with
-    those it inherits through `@over:`, do not write it again. A panel that overrides it --
-    `@cast: {ALICE: {reference: nobody}}` over a front-matter `ALICE` -- has a fault of its
-    own, at its directive.
+    def line_of(self, loc: tuple[str | int, ...]) -> int: ...
 
-    Example:
-        >>> from scenet.frontends.script_front import from_front_matter
-        >>> declared = {"cast": {"ALICE": {"reference": "nobody"}}}
-        >>> at = ("cast", "ALICE", "reference")
-        >>> from_front_matter(at, declared, {}), from_front_matter(at, declared, declared)
-        (True, False)
+
+def line_written(
+    panels: Mapping[str, _HasLines], origins: Origins, name: str, loc: tuple[str | int, ...]
+) -> tuple[int, str]:
+    """The line of the script that writes the value the panel `name` has at `loc`, and whose.
+
+    In the panel it is over, for a value that one writes; its own heading, for the front
+    matter's. Then `in PANEL 2`, or `once in PANEL 2` where the line is of another panel, and
+    the value is at fault when `PANEL 2` takes it.
     """
-    return from_the_top(path, declared, written)
+    writer = origins.writer(name, loc) or name
+    return panels[writer].line_of(loc), f"{'' if writer == name else 'once '}in PANEL {name}"
 
 
 def _first_fault(
     exc: ValidationError,
     name: str,
-    draft: _PanelDraft,
+    said_at: Callable[[tuple[str | int, ...]], tuple[int, str]],
     source: Path | None,
     staged: Sequence[int],
     *,
@@ -4148,19 +4149,19 @@ def _first_fault(
     wherever they were written. The rule is known (the frontend reads it exactly as
     `scenet check` reads a YAML document's), and so is the line each event and directive
     is on. One finding, the first in reading order, as the script frontend always gives:
-    fixing it shows the next. `place` makes a path in the panel one in the script.
+    fixing it shows the next. `said_at` gives the line a path in the panel is written on and
+    names the panel, and `place` makes it a path in the script.
     """
-    faults: list[tuple[int, str, tuple[str | int, ...], str, dict[str, Any]]] = []
+    faults: list[tuple[tuple[int, str], str, tuple[str | int, ...], str, dict[str, Any]]] = []
     for error in errors_of(exc, model=PanelIR, staged=staged):
         rule, loc = rule_for_pydantic(error)
         message = str(error["msg"]).removeprefix("Value error, ")
-        faults.append((draft.line_of(loc), rule, loc, message, said_by(error)))
+        faults.append((said_at(loc), rule, loc, message, said_by(error)))
     if not faults:  # pragma: no cover -- pydantic raises with at least one error
         return ScriptSyntaxError(f"in PANEL {name}: {summarise(exc, model=PanelIR)}", source=source)
-    line, rule, loc, message, said = min(faults, key=lambda fault: fault[0])
-    where = spelled_place(loc)
+    (line, where), rule, loc, message, said = min(faults, key=lambda fault: fault[0][0])
     refused = ScriptSyntaxError(
-        f"line {line}: in PANEL {name}, at {where}: {message}",
+        f"line {line}: {where}, at {spelled_place(loc)}: {message}",
         source=source,
         line=line,
         rule=rule,
