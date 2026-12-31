@@ -370,9 +370,9 @@ with `x-`.
 A panel is written in blocks, each saying one kind of thing about it. What the compiler
 makes of them — every coordinate, then the picture — is computed and emitted, never written.
 
-![A page of three panels lettered over painted pictures: Alice and Bob in the rain on a street at dusk, Alice worrying in an inset, and Ana and Ben, whom the picture draws, on a station platform](https://creatoan.github.io/scenet/images/gallery/38-tour.page-1.svg)
+![A comic page of four panels. In the rain, Alice shouts at Bob: You forgot your umbrella! Bob smiles: We can share yours. Alice, sweating, thinks: Mine? Thunder: KRAKOOM. They run off together, laughing, and Bob shouts: RUN!](https://creatoan.github.io/scenet/images/gallery/80-umbrella-for-two.page-1.svg)
 
-**In the gallery:** [A tour of Scenet](https://creatoan.github.io/scenet/gallery.html#a-tour-of-scenet).
+**In the gallery:** [An umbrella for two](https://creatoan.github.io/scenet/gallery.html#an-umbrella-for-two).
 
 | Block | What it says |
 |---|---|
@@ -5232,6 +5232,7 @@ Its corners, in order, each from that joint in the puppet's own units. The last 
 | Default | none: required |
 | Since | 0.18 |
 | Diagnostics | [`puppet-file`](https://creatoan.github.io/scenet/reference/diagnostics.html#puppet-file) |
+| In the gallery | [Two dressed puppets](https://creatoan.github.io/scenet/gallery.html#two-dressed-puppets) |
 <!-- /facts -->
 
 A shape's corners, in order, each `[x, y]` from its joint in the puppet's units, with y downward,
@@ -13959,7 +13960,7 @@ panels:
 
 ## A tour of Scenet
 
-One page lettered over pictures in colour: posed puppets, figures a picture draws, a caption, a thought, a sound and an inset.
+One page lettered over pictures somebody painted, which are small, so its backgrounds look soft when you enlarge the page.
 
 `38-tour.scene.yaml`
 
@@ -16696,4 +16697,930 @@ panels:
 pages:
   - tiers: [{panels: [quai]}]
   - tiers: [{panels: [nuit]}]
+```
+
+## An umbrella for two
+
+A story of four panels with no picture file: Scenet draws the street, the rain, the people, the balloons and the thunder.
+
+`80-umbrella-for-two.scene.yaml`
+
+```yaml
+# An umbrella for two: a whole story on one page, with no picture file.
+#
+# Scenet draws everything here: the street, the rain, the people, the balloons and the
+# sound. The file says who is in each panel, how they stand and what they say. Scenet works
+# out where each of them goes, so there is not one position in numbers.
+#
+# Alice and Bob wear clothes here. Each is drawn from a file in puppets/, beside this
+# document, and the cast names that file by its path. The hair, the raincoat and the boots
+# are shapes in that file, and they turn with the body. `cast:` beside `panels:` puts both in
+# every panel, and `bob: null` leaves Bob out of one.
+#
+# `setting:` beside `panels:` gives every panel the same rainy street at dusk. The last
+# panel changes only the time, and the page turns from orange to blue. The gutter of the
+# second tier leans, because the story speeds up there.
+#
+# Try it: change what Alice thinks in `mine`, or give `dash` another `weather`.
+
+page: {size: [1500, 1480], margin: 40, gutter: 24, tier_gutter: 28}
+palette: tinted
+lettering: {size: 44}
+setting: {place: street, time: dusk, weather: rain}
+
+cast:
+  alice: {reference: puppets/alice-in-a-raincoat.puppet.yaml}
+  bob: {reference: puppets/bob-in-a-pullover.puppet.yaml}
+
+pages:
+  - tiers:
+      - panels: [{use: forgot, width: 1.8}, share]
+      - {height: 1.08, slant: 8, panels: [{use: mine, width: 1.2}, {use: dash, width: 2}]}
+
+panels:
+  forgot:
+    camera: {shot: long_shot}
+    cast:
+      alice: {pose: pointing, expression: shouting, at: left_third}
+      bob:   {pose: shrugging, expression: happy, at: right_third, facing: left}
+    staging:
+      - alice left_of bob
+      - alice looking_at bob
+      - alice ground_shared_with bob
+    script:
+      - caption: {text: "8 p.m.", kind: locale, prefer: top_left}
+      - say: {by: alice, text: "You forgot your umbrella!", prefer: top_center}
+
+  share:
+    camera: {shot: medium_close_up}
+    cast:
+      alice: null
+      bob: {expression: coy, facing: left}
+    script:
+      - say: {by: bob, text: "We can share yours."}
+
+  mine:
+    camera: {shot: medium_close_up}
+    cast:
+      alice: {expression: scared, marks: [plewds], facing: right}
+      bob: null
+    script:
+      - say: {by: alice, text: "Mine?", kind: thought, prefer: bottom_left}
+
+  dash:
+    setting: {time: night}
+    camera: {shot: long_shot}
+    cast:
+      alice: {pose: running, expression: laughing, at: left_third}
+      bob:   {pose: running, expression: laughing, at: right_third}
+    staging:
+      - alice left_of bob
+      - alice ground_shared_with bob
+    script:
+      - sfx: {text: KRAKOOM, prefer: top_left, size: medium, rotate: -6}
+      - say: {by: bob, text: "RUN!", kind: shout, prefer: top_right}
+```
+
+The puppet its cast names, `puppets/alice-in-a-raincoat.puppet.yaml`, beside it:
+
+```yaml
+# Alice in a yellow raincoat, with long hair and red boots, for the example "An umbrella for two".
+#
+# The skeleton, face, poses and expressions are those of the alice Scenet ships. Only `parts:`
+# is different. The hair, the coat and the boots are shapes: outlines drawn at a joint, which
+# turn with it. That is why each boot follows its foot in a run.
+#
+# The coat is light and Bob's pullover is darker, so you can tell them apart in black and white
+# too. The colours, each named by `hue:`, show only in a panel drawn in `palette: tinted`.
+#
+# To cast this Alice in a document of your own, copy this file beside it, into `puppets/`, and write
+# `reference: puppets/alice-in-a-raincoat.puppet.yaml`.
+
+name: alice-in-a-raincoat
+units_per_head: 100
+root: root
+root_landmark: waist
+
+landmarks:
+  head_top: 0
+  eyes: 40
+  chin: 100
+  shoulders: 132
+  chest: 200
+  waist: 330
+  mid_thigh: 470
+  knees: 560
+  feet: 750
+
+joints:
+  root: {parent: null, offset: [0, 0]}
+  spine: {parent: root, offset: [0, -130]}
+  neck: {parent: spine, offset: [0, -68]}
+  head: {parent: neck, offset: [0, -82]}
+
+  shoulder_l: {parent: neck, offset: [-34, 6]}
+  shoulder_r: {parent: neck, offset: [34, 6]}
+  elbow_l: {parent: shoulder_l, offset: [0, 95]}
+  elbow_r: {parent: shoulder_r, offset: [0, 95]}
+  wrist_l: {parent: elbow_l, offset: [0, 88]}
+  wrist_r: {parent: elbow_r, offset: [0, 88]}
+
+  hip_l: {parent: root, offset: [-30, 10]}
+  hip_r: {parent: root, offset: [30, 10]}
+  knee_l: {parent: hip_l, offset: [0, 220]}
+  knee_r: {parent: hip_r, offset: [0, 220]}
+  ankle_l: {parent: knee_l, offset: [0, 190]}
+  ankle_r: {parent: knee_r, offset: [0, 190]}
+
+parts:
+  # The hair behind the head, the neck, then the legs in their boots.
+  - {at: head, points: [[-46, -64], [46, -64], [66, -34], [62, 20], [66, 68], [30, 62], [-30, 62], [-66, 68], [-62, 20], [-66, -34]], smooth: true, fill: dark, hue: brown}
+  - {from: head, to: neck, width: 28, fill: figure, hue: brown}
+  - {from: hip_l, to: knee_l, width: 32, fill: mid, hue: purple}
+  - {from: knee_l, to: ankle_l, width: 26, fill: mid, hue: purple}
+  - {at: ankle_l, points: [[-19, -84], [19, -84], [18, -16], [42, -8], [44, 15], [-19, 15]], fill: mid, hue: red}
+  - {from: hip_r, to: knee_r, width: 32, fill: mid, hue: purple}
+  - {from: knee_r, to: ankle_r, width: 26, fill: mid, hue: purple}
+  - {at: ankle_r, points: [[-19, -84], [19, -84], [18, -16], [42, -8], [44, 15], [-19, 15]], fill: mid, hue: red}
+  # The coat: its skirt hangs from the waist, and its top leans with the back.
+  # The skirt always hangs straight down. When Alice sits, it does not fold over the legs.
+  - {at: root, points: [[-38, -10], [38, -10], [47, 30], [58, 88], [-58, 88], [-47, 30]], fill: light, hue: yellow}
+  - {at: neck, points: [[-16, -18], [16, -18], [46, -4], [44, 40], [35, 120], [40, 204], [-40, 204], [-35, 120], [-44, 40], [-46, -4]], fill: light, hue: yellow}
+  # Each hand, then the sleeve over its wrist.
+  - {at: wrist_l, radius: 13, offset: [0, 13], fill: figure, hue: brown}
+  - {from: shoulder_l, to: elbow_l, width: 31, fill: light, hue: yellow}
+  - {from: elbow_l, to: wrist_l, width: 27, fill: light, hue: yellow}
+  - {at: wrist_r, radius: 13, offset: [0, 13], fill: figure, hue: brown}
+  - {from: shoulder_r, to: elbow_r, width: 31, fill: light, hue: yellow}
+  - {from: elbow_r, to: wrist_r, width: 27, fill: light, hue: yellow}
+  # The head, and the fringe over it.
+  - {at: head, radius: 50, fill: figure, hue: brown}
+  - {at: head, points: [[-58, 40], [-60, -34], [-40, -58], [40, -58], [60, -34], [58, 40], [47, -10], [34, -40], [-34, -40], [-47, -10]], smooth: true, fill: dark, hue: brown, line: none}
+
+anchors:
+  head_top: {joint: head, offset: [0, -50]}
+  eyes: {joint: head, offset: [0, -10]}
+  mouth: {joint: head, offset: [0, 25]}
+  feet: {joint: root, offset: [0, 420]}
+
+face:
+  joint: head
+  radius: 62
+  # Feature points ride the head joint, so they mirror and scale with it. `size`
+  # means an eye's radius, a brow's or mouth's half-width, a nose's length.
+  features:
+    brow_l: {offset: [-20, -27], size: 12}
+    brow_r: {offset: [20, -27], size: 12}
+    eye_l:  {offset: [-20, -12], size: 9}
+    eye_r:  {offset: [20, -12], size: 9}
+    nose:   {offset: [0, 4], size: 10}
+    mouth:  {offset: [0, 25], size: 16}
+
+gaze:
+  origin: eyes
+
+poses:
+  standing_neutral:
+    elbow_l: -5
+    elbow_r: 5
+
+  arms_crossed:
+    elbow_l: 20
+    wrist_l: -122
+    elbow_r: -20
+    wrist_r: 134
+
+  pointing:
+    elbow_r: -85
+    wrist_r: 0
+    elbow_l: -8
+
+  hands_on_hips:
+    elbow_l: 35
+    wrist_l: -70
+    elbow_r: -35
+    wrist_r: 70
+
+  walking:
+    spine: 3
+    elbow_l: 26
+    wrist_l: -16
+    elbow_r: -32
+    wrist_r: -24
+    knee_l: -24
+    ankle_l: 8
+    knee_r: 20
+    ankle_r: 16
+
+  running:
+    spine: 12
+    head: -6
+    elbow_l: 44
+    wrist_l: -84
+    elbow_r: -58
+    wrist_r: -84
+    knee_l: -66
+    ankle_l: 74
+    knee_r: 30
+    ankle_r: 60
+
+  # The hands rest on the lap.
+  sitting:
+    elbow_l: -14
+    wrist_l: -24
+    elbow_r: 0
+    wrist_r: -32
+    knee_l: -82
+    ankle_l: 90
+    knee_r: -82
+    ankle_r: 74
+
+  waving:
+    elbow_l: 6
+    elbow_r: -118
+    wrist_r: -54
+
+  # Turning a shoulder lifts it: the arm hangs from a joint beside the neck.
+  shrugging:
+    head: 10
+    shoulder_l: 32
+    wrist_l: 80
+    shoulder_r: -32
+    wrist_r: -80
+
+  # A hand at the chin, its elbow resting on the other forearm.
+  thinking:
+    head: 10
+    shoulder_r: -50
+    elbow_r: 1
+    wrist_r: -172
+    elbow_l: -36
+    wrist_l: -70
+
+expressions:
+  neutral:  {}
+  happy:    {mouth: smile}
+  laughing: {brow: raised,      eyes: closed,   mouth: grin}
+  coy:      {brow: raised,       eyes: narrowed, mouth: small}
+  bored:    {brow: lowered,     eyes: half,     mouth: flat}
+  scared:   {brow: angled_out,  eyes: wide,     mouth: open}
+  sad:      {brow: angled_out,  eyes: half,     mouth: frown}
+  angry:    {brow: angled_in,   eyes: narrowed, mouth: frown}
+  shouting: {brow: angled_in,   eyes: wide,     mouth: open}
+  surprise: {brow: raised,      eyes: wide,     mouth: open}
+```
+
+The puppet its cast names, `puppets/bob-in-a-pullover.puppet.yaml`, beside it:
+
+```yaml
+# Bob in a green pullover and blue trousers, for the example "An umbrella for two".
+#
+# The skeleton, face, poses and expressions are those of the bob Scenet ships. Only `parts:`
+# is different. The hair, the pullover and the shoes are shapes: outlines drawn at a joint,
+# which turn with it. The pale band on the pullover leans with the back in a run.
+#
+# The pullover is darker than Alice's coat and the hair is short, so you can tell them apart in
+# black and white too. The colours, each named by `hue:`, show only in a panel drawn in
+# `palette: tinted`.
+#
+# To cast this Bob in a document of your own, copy this file beside it, into `puppets/`, and write
+# `reference: puppets/bob-in-a-pullover.puppet.yaml`.
+
+name: bob-in-a-pullover
+units_per_head: 104
+root: root
+root_landmark: waist
+
+landmarks:
+  head_top: 0
+  eyes: 42
+  chin: 104
+  shoulders: 138
+  chest: 208
+  waist: 344
+  mid_thigh: 490
+  knees: 584
+  feet: 782
+
+joints:
+  root: {parent: null, offset: [0, 0]}
+  spine: {parent: root, offset: [0, -136]}
+  neck: {parent: spine, offset: [0, -70]}
+  head: {parent: neck, offset: [0, -86]}
+
+  shoulder_l: {parent: neck, offset: [-42, 6]}
+  shoulder_r: {parent: neck, offset: [42, 6]}
+  elbow_l: {parent: shoulder_l, offset: [0, 99]}
+  elbow_r: {parent: shoulder_r, offset: [0, 99]}
+  wrist_l: {parent: elbow_l, offset: [0, 92]}
+  wrist_r: {parent: elbow_r, offset: [0, 92]}
+
+  hip_l: {parent: root, offset: [-32, 10]}
+  hip_r: {parent: root, offset: [32, 10]}
+  knee_l: {parent: hip_l, offset: [0, 230]}
+  knee_r: {parent: hip_r, offset: [0, 230]}
+  ankle_l: {parent: knee_l, offset: [0, 198]}
+  ankle_r: {parent: knee_r, offset: [0, 198]}
+
+parts:
+  # The neck, then the trousers and the shoes.
+  - {from: head, to: neck, width: 36, fill: light, hue: brown}
+  - {from: hip_l, to: knee_l, width: 42, fill: light, hue: blue}
+  - {from: knee_l, to: ankle_l, width: 36, fill: light, hue: blue}
+  - {at: ankle_l, points: [[-20, -12], [18, -12], [46, 0], [46, 16], [-20, 16]], fill: mid, hue: brown}
+  - {from: hip_r, to: knee_r, width: 42, fill: light, hue: blue}
+  - {from: knee_r, to: ankle_r, width: 36, fill: light, hue: blue}
+  - {at: ankle_r, points: [[-20, -12], [18, -12], [46, 0], [46, 16], [-20, 16]], fill: mid, hue: brown}
+  # The pullover, with one pale band.
+  - {at: neck, points: [[-24, -16], [24, -16], [56, -2], [56, 40], [50, 130], [52, 236], [-52, 236], [-50, 130], [-56, 40], [-56, -2]], fill: mid, hue: green}
+  - {at: neck, points: [[-53, 74], [53, 74], [51, 112], [-51, 112]], fill: figure, line: thin}
+  # Each hand, then the sleeve over its wrist.
+  - {at: wrist_l, radius: 15, offset: [0, 15], fill: light, hue: brown}
+  - {from: shoulder_l, to: elbow_l, width: 36, fill: mid, hue: green}
+  - {from: elbow_l, to: wrist_l, width: 31, fill: mid, hue: green}
+  - {at: wrist_r, radius: 15, offset: [0, 15], fill: light, hue: brown}
+  - {from: shoulder_r, to: elbow_r, width: 36, fill: mid, hue: green}
+  - {from: elbow_r, to: wrist_r, width: 31, fill: mid, hue: green}
+  # The ears, the head, and short hair that stands up.
+  - {at: head, radius: 11, offset: [-52, 2], fill: light, hue: brown}
+  - {at: head, radius: 11, offset: [52, 2], fill: light, hue: brown}
+  - {at: head, radius: 52, fill: light, hue: brown}
+  - {at: head, points: [[-51, 4], [-59, -36], [-44, -58], [-24, -58], [-8, -69], [10, -62], [30, -67], [42, -56], [59, -36], [51, 4], [41, -29], [24, -45], [-24, -45], [-41, -29]], fill: ink}
+
+anchors:
+  head_top: {joint: head, offset: [0, -52]}
+  eyes: {joint: head, offset: [0, -10]}
+  mouth: {joint: head, offset: [0, 26]}
+  feet: {joint: root, offset: [0, 438]}
+
+face:
+  joint: head
+  radius: 65
+  # Feature points ride the head joint, so they mirror and scale with it. `size`
+  # means an eye's radius, a brow's or mouth's half-width, a nose's length.
+  features:
+    brow_l: {offset: [-21, -28], size: 13}
+    brow_r: {offset: [21, -28], size: 13}
+    eye_l:  {offset: [-21, -12], size: 9}
+    eye_r:  {offset: [21, -12], size: 9}
+    nose:   {offset: [0, 4], size: 11}
+    mouth:  {offset: [0, 26], size: 17}
+
+gaze:
+  origin: eyes
+
+poses:
+  standing_neutral:
+    elbow_l: -5
+    elbow_r: 5
+
+  arms_crossed:
+    elbow_l: 20
+    wrist_l: -122
+    elbow_r: -20
+    wrist_r: 134
+
+  pointing:
+    elbow_r: -85
+    wrist_r: 0
+    elbow_l: -8
+
+  hands_on_hips:
+    elbow_l: 35
+    wrist_l: -71
+    elbow_r: -35
+    wrist_r: 71
+
+  walking:
+    spine: 3
+    elbow_l: 26
+    wrist_l: -16
+    elbow_r: -32
+    wrist_r: -24
+    knee_l: -24
+    ankle_l: 8
+    knee_r: 20
+    ankle_r: 16
+
+  running:
+    spine: 12
+    head: -6
+    elbow_l: 44
+    wrist_l: -84
+    elbow_r: -58
+    wrist_r: -84
+    knee_l: -66
+    ankle_l: 74
+    knee_r: 30
+    ankle_r: 60
+
+  # The hands rest on the lap.
+  sitting:
+    elbow_l: -21
+    wrist_l: -14
+    elbow_r: 4
+    wrist_r: -36
+    knee_l: -82
+    ankle_l: 90
+    knee_r: -82
+    ankle_r: 74
+
+  waving:
+    elbow_l: 6
+    elbow_r: -118
+    wrist_r: -54
+
+  # Turning a shoulder lifts it: the arm hangs from a joint beside the neck.
+  shrugging:
+    head: 10
+    shoulder_l: 32
+    wrist_l: 80
+    shoulder_r: -32
+    wrist_r: -80
+
+  # A hand at the chin, its elbow resting on the other forearm.
+  thinking:
+    head: 10
+    shoulder_r: -50
+    elbow_r: 7
+    wrist_r: -176
+    elbow_l: -37
+    wrist_l: -66
+
+expressions:
+  neutral:  {}
+  happy:    {mouth: smile}
+  laughing: {brow: raised,      eyes: closed,   mouth: grin}
+  coy:      {brow: raised,       eyes: narrowed, mouth: small}
+  bored:    {brow: lowered,     eyes: half,     mouth: flat}
+  scared:   {brow: angled_out,  eyes: wide,     mouth: open}
+  sad:      {brow: angled_out,  eyes: half,     mouth: frown}
+  angry:    {brow: angled_in,   eyes: narrowed, mouth: frown}
+  shouting: {brow: angled_in,   eyes: wide,     mouth: open}
+  surprise: {brow: raised,      eyes: wide,     mouth: open}
+```
+
+## Two dressed puppets
+
+Alice and Bob with hair and clothes, each drawn from a puppet file whose parts are shapes with a fill and a colour, in every pose and expression.
+
+`81-dressed-puppets.scene.yaml`
+
+```yaml
+# Two dressed puppets: each in the ten poses and the ten expressions every person has.
+#
+# The files are in puppets/, beside this document. Each one copies the skeleton of a puppet
+# Scenet ships, and gives it hair and clothes. A part of a puppet can be a shape: an outline
+# drawn at a joint, which turns with it. `fill:` says how light or dark a part is, and `hue:`
+# gives it a colour when the panel is drawn in `palette: tinted`.
+#
+# Try it: write `palette: mono`. The colours turn to greys, and you can still tell Alice
+# from Bob, because the coat is lighter than the pullover.
+
+page: {size: [1500, 2100], margin: 50, gutter: 24}
+palette: tinted
+
+camera: {shot: long_shot}
+cast:
+  alice: {reference: puppets/alice-in-a-raincoat.puppet.yaml, at: left_third}
+  bob: {reference: puppets/bob-in-a-pullover.puppet.yaml, at: right_third, facing: left}
+staging: [alice left_of bob, alice ground_shared_with bob]
+
+pages:
+  - tiers:
+      - panels: [stand, cross, hips]
+      - panels: [point, wave, think]
+      - panels: [shrug, walk]
+      - panels: [run, sit]
+
+panels:
+  stand:
+    cast:
+      alice: {pose: standing_neutral, expression: neutral}
+      bob: {pose: standing_neutral, expression: neutral}
+    script: [{caption: {text: "standing_neutral, neutral"}}]
+  cross:
+    cast:
+      alice: {pose: arms_crossed, expression: angry}
+      bob: {pose: arms_crossed, expression: angry}
+    script: [{caption: {text: "arms_crossed, angry"}}]
+  hips:
+    cast:
+      alice: {pose: hands_on_hips, expression: bored}
+      bob: {pose: hands_on_hips, expression: bored}
+    script: [{caption: {text: "hands_on_hips, bored"}}]
+  point:
+    cast:
+      alice: {pose: pointing, expression: shouting}
+      bob: {pose: pointing, expression: shouting}
+    script: [{caption: {text: "pointing, shouting"}}]
+  wave:
+    cast:
+      alice: {pose: waving, expression: happy}
+      bob: {pose: waving, expression: happy}
+    script: [{caption: {text: "waving, happy"}}]
+  think:
+    cast:
+      alice: {pose: thinking, expression: coy}
+      bob: {pose: thinking, expression: coy}
+    script: [{caption: {text: "thinking, coy"}}]
+  shrug:
+    cast:
+      alice: {pose: shrugging, expression: surprise}
+      bob: {pose: shrugging, expression: surprise}
+    script: [{caption: {text: "shrugging, surprise"}}]
+  walk:
+    cast:
+      alice: {pose: walking, expression: sad}
+      bob: {pose: walking, expression: sad}
+    script: [{caption: {text: "walking, sad"}}]
+  run:
+    cast:
+      alice: {pose: running, expression: scared}
+      bob: {pose: running, expression: scared}
+    script: [{caption: {text: "running, scared"}}]
+  sit:
+    cast:
+      alice: {pose: sitting, expression: laughing}
+      bob: {pose: sitting, expression: laughing}
+    script: [{caption: {text: "sitting, laughing"}}]
+```
+
+The puppet its cast names, `puppets/alice-in-a-raincoat.puppet.yaml`, beside it:
+
+```yaml
+# Alice in a yellow raincoat, with long hair and red boots, for the example "An umbrella for two".
+#
+# The skeleton, face, poses and expressions are those of the alice Scenet ships. Only `parts:`
+# is different. The hair, the coat and the boots are shapes: outlines drawn at a joint, which
+# turn with it. That is why each boot follows its foot in a run.
+#
+# The coat is light and Bob's pullover is darker, so you can tell them apart in black and white
+# too. The colours, each named by `hue:`, show only in a panel drawn in `palette: tinted`.
+#
+# To cast this Alice in a document of your own, copy this file beside it, into `puppets/`, and write
+# `reference: puppets/alice-in-a-raincoat.puppet.yaml`.
+
+name: alice-in-a-raincoat
+units_per_head: 100
+root: root
+root_landmark: waist
+
+landmarks:
+  head_top: 0
+  eyes: 40
+  chin: 100
+  shoulders: 132
+  chest: 200
+  waist: 330
+  mid_thigh: 470
+  knees: 560
+  feet: 750
+
+joints:
+  root: {parent: null, offset: [0, 0]}
+  spine: {parent: root, offset: [0, -130]}
+  neck: {parent: spine, offset: [0, -68]}
+  head: {parent: neck, offset: [0, -82]}
+
+  shoulder_l: {parent: neck, offset: [-34, 6]}
+  shoulder_r: {parent: neck, offset: [34, 6]}
+  elbow_l: {parent: shoulder_l, offset: [0, 95]}
+  elbow_r: {parent: shoulder_r, offset: [0, 95]}
+  wrist_l: {parent: elbow_l, offset: [0, 88]}
+  wrist_r: {parent: elbow_r, offset: [0, 88]}
+
+  hip_l: {parent: root, offset: [-30, 10]}
+  hip_r: {parent: root, offset: [30, 10]}
+  knee_l: {parent: hip_l, offset: [0, 220]}
+  knee_r: {parent: hip_r, offset: [0, 220]}
+  ankle_l: {parent: knee_l, offset: [0, 190]}
+  ankle_r: {parent: knee_r, offset: [0, 190]}
+
+parts:
+  # The hair behind the head, the neck, then the legs in their boots.
+  - {at: head, points: [[-46, -64], [46, -64], [66, -34], [62, 20], [66, 68], [30, 62], [-30, 62], [-66, 68], [-62, 20], [-66, -34]], smooth: true, fill: dark, hue: brown}
+  - {from: head, to: neck, width: 28, fill: figure, hue: brown}
+  - {from: hip_l, to: knee_l, width: 32, fill: mid, hue: purple}
+  - {from: knee_l, to: ankle_l, width: 26, fill: mid, hue: purple}
+  - {at: ankle_l, points: [[-19, -84], [19, -84], [18, -16], [42, -8], [44, 15], [-19, 15]], fill: mid, hue: red}
+  - {from: hip_r, to: knee_r, width: 32, fill: mid, hue: purple}
+  - {from: knee_r, to: ankle_r, width: 26, fill: mid, hue: purple}
+  - {at: ankle_r, points: [[-19, -84], [19, -84], [18, -16], [42, -8], [44, 15], [-19, 15]], fill: mid, hue: red}
+  # The coat: its skirt hangs from the waist, and its top leans with the back.
+  # The skirt always hangs straight down. When Alice sits, it does not fold over the legs.
+  - {at: root, points: [[-38, -10], [38, -10], [47, 30], [58, 88], [-58, 88], [-47, 30]], fill: light, hue: yellow}
+  - {at: neck, points: [[-16, -18], [16, -18], [46, -4], [44, 40], [35, 120], [40, 204], [-40, 204], [-35, 120], [-44, 40], [-46, -4]], fill: light, hue: yellow}
+  # Each hand, then the sleeve over its wrist.
+  - {at: wrist_l, radius: 13, offset: [0, 13], fill: figure, hue: brown}
+  - {from: shoulder_l, to: elbow_l, width: 31, fill: light, hue: yellow}
+  - {from: elbow_l, to: wrist_l, width: 27, fill: light, hue: yellow}
+  - {at: wrist_r, radius: 13, offset: [0, 13], fill: figure, hue: brown}
+  - {from: shoulder_r, to: elbow_r, width: 31, fill: light, hue: yellow}
+  - {from: elbow_r, to: wrist_r, width: 27, fill: light, hue: yellow}
+  # The head, and the fringe over it.
+  - {at: head, radius: 50, fill: figure, hue: brown}
+  - {at: head, points: [[-58, 40], [-60, -34], [-40, -58], [40, -58], [60, -34], [58, 40], [47, -10], [34, -40], [-34, -40], [-47, -10]], smooth: true, fill: dark, hue: brown, line: none}
+
+anchors:
+  head_top: {joint: head, offset: [0, -50]}
+  eyes: {joint: head, offset: [0, -10]}
+  mouth: {joint: head, offset: [0, 25]}
+  feet: {joint: root, offset: [0, 420]}
+
+face:
+  joint: head
+  radius: 62
+  # Feature points ride the head joint, so they mirror and scale with it. `size`
+  # means an eye's radius, a brow's or mouth's half-width, a nose's length.
+  features:
+    brow_l: {offset: [-20, -27], size: 12}
+    brow_r: {offset: [20, -27], size: 12}
+    eye_l:  {offset: [-20, -12], size: 9}
+    eye_r:  {offset: [20, -12], size: 9}
+    nose:   {offset: [0, 4], size: 10}
+    mouth:  {offset: [0, 25], size: 16}
+
+gaze:
+  origin: eyes
+
+poses:
+  standing_neutral:
+    elbow_l: -5
+    elbow_r: 5
+
+  arms_crossed:
+    elbow_l: 20
+    wrist_l: -122
+    elbow_r: -20
+    wrist_r: 134
+
+  pointing:
+    elbow_r: -85
+    wrist_r: 0
+    elbow_l: -8
+
+  hands_on_hips:
+    elbow_l: 35
+    wrist_l: -70
+    elbow_r: -35
+    wrist_r: 70
+
+  walking:
+    spine: 3
+    elbow_l: 26
+    wrist_l: -16
+    elbow_r: -32
+    wrist_r: -24
+    knee_l: -24
+    ankle_l: 8
+    knee_r: 20
+    ankle_r: 16
+
+  running:
+    spine: 12
+    head: -6
+    elbow_l: 44
+    wrist_l: -84
+    elbow_r: -58
+    wrist_r: -84
+    knee_l: -66
+    ankle_l: 74
+    knee_r: 30
+    ankle_r: 60
+
+  # The hands rest on the lap.
+  sitting:
+    elbow_l: -14
+    wrist_l: -24
+    elbow_r: 0
+    wrist_r: -32
+    knee_l: -82
+    ankle_l: 90
+    knee_r: -82
+    ankle_r: 74
+
+  waving:
+    elbow_l: 6
+    elbow_r: -118
+    wrist_r: -54
+
+  # Turning a shoulder lifts it: the arm hangs from a joint beside the neck.
+  shrugging:
+    head: 10
+    shoulder_l: 32
+    wrist_l: 80
+    shoulder_r: -32
+    wrist_r: -80
+
+  # A hand at the chin, its elbow resting on the other forearm.
+  thinking:
+    head: 10
+    shoulder_r: -50
+    elbow_r: 1
+    wrist_r: -172
+    elbow_l: -36
+    wrist_l: -70
+
+expressions:
+  neutral:  {}
+  happy:    {mouth: smile}
+  laughing: {brow: raised,      eyes: closed,   mouth: grin}
+  coy:      {brow: raised,       eyes: narrowed, mouth: small}
+  bored:    {brow: lowered,     eyes: half,     mouth: flat}
+  scared:   {brow: angled_out,  eyes: wide,     mouth: open}
+  sad:      {brow: angled_out,  eyes: half,     mouth: frown}
+  angry:    {brow: angled_in,   eyes: narrowed, mouth: frown}
+  shouting: {brow: angled_in,   eyes: wide,     mouth: open}
+  surprise: {brow: raised,      eyes: wide,     mouth: open}
+```
+
+The puppet its cast names, `puppets/bob-in-a-pullover.puppet.yaml`, beside it:
+
+```yaml
+# Bob in a green pullover and blue trousers, for the example "An umbrella for two".
+#
+# The skeleton, face, poses and expressions are those of the bob Scenet ships. Only `parts:`
+# is different. The hair, the pullover and the shoes are shapes: outlines drawn at a joint,
+# which turn with it. The pale band on the pullover leans with the back in a run.
+#
+# The pullover is darker than Alice's coat and the hair is short, so you can tell them apart in
+# black and white too. The colours, each named by `hue:`, show only in a panel drawn in
+# `palette: tinted`.
+#
+# To cast this Bob in a document of your own, copy this file beside it, into `puppets/`, and write
+# `reference: puppets/bob-in-a-pullover.puppet.yaml`.
+
+name: bob-in-a-pullover
+units_per_head: 104
+root: root
+root_landmark: waist
+
+landmarks:
+  head_top: 0
+  eyes: 42
+  chin: 104
+  shoulders: 138
+  chest: 208
+  waist: 344
+  mid_thigh: 490
+  knees: 584
+  feet: 782
+
+joints:
+  root: {parent: null, offset: [0, 0]}
+  spine: {parent: root, offset: [0, -136]}
+  neck: {parent: spine, offset: [0, -70]}
+  head: {parent: neck, offset: [0, -86]}
+
+  shoulder_l: {parent: neck, offset: [-42, 6]}
+  shoulder_r: {parent: neck, offset: [42, 6]}
+  elbow_l: {parent: shoulder_l, offset: [0, 99]}
+  elbow_r: {parent: shoulder_r, offset: [0, 99]}
+  wrist_l: {parent: elbow_l, offset: [0, 92]}
+  wrist_r: {parent: elbow_r, offset: [0, 92]}
+
+  hip_l: {parent: root, offset: [-32, 10]}
+  hip_r: {parent: root, offset: [32, 10]}
+  knee_l: {parent: hip_l, offset: [0, 230]}
+  knee_r: {parent: hip_r, offset: [0, 230]}
+  ankle_l: {parent: knee_l, offset: [0, 198]}
+  ankle_r: {parent: knee_r, offset: [0, 198]}
+
+parts:
+  # The neck, then the trousers and the shoes.
+  - {from: head, to: neck, width: 36, fill: light, hue: brown}
+  - {from: hip_l, to: knee_l, width: 42, fill: light, hue: blue}
+  - {from: knee_l, to: ankle_l, width: 36, fill: light, hue: blue}
+  - {at: ankle_l, points: [[-20, -12], [18, -12], [46, 0], [46, 16], [-20, 16]], fill: mid, hue: brown}
+  - {from: hip_r, to: knee_r, width: 42, fill: light, hue: blue}
+  - {from: knee_r, to: ankle_r, width: 36, fill: light, hue: blue}
+  - {at: ankle_r, points: [[-20, -12], [18, -12], [46, 0], [46, 16], [-20, 16]], fill: mid, hue: brown}
+  # The pullover, with one pale band.
+  - {at: neck, points: [[-24, -16], [24, -16], [56, -2], [56, 40], [50, 130], [52, 236], [-52, 236], [-50, 130], [-56, 40], [-56, -2]], fill: mid, hue: green}
+  - {at: neck, points: [[-53, 74], [53, 74], [51, 112], [-51, 112]], fill: figure, line: thin}
+  # Each hand, then the sleeve over its wrist.
+  - {at: wrist_l, radius: 15, offset: [0, 15], fill: light, hue: brown}
+  - {from: shoulder_l, to: elbow_l, width: 36, fill: mid, hue: green}
+  - {from: elbow_l, to: wrist_l, width: 31, fill: mid, hue: green}
+  - {at: wrist_r, radius: 15, offset: [0, 15], fill: light, hue: brown}
+  - {from: shoulder_r, to: elbow_r, width: 36, fill: mid, hue: green}
+  - {from: elbow_r, to: wrist_r, width: 31, fill: mid, hue: green}
+  # The ears, the head, and short hair that stands up.
+  - {at: head, radius: 11, offset: [-52, 2], fill: light, hue: brown}
+  - {at: head, radius: 11, offset: [52, 2], fill: light, hue: brown}
+  - {at: head, radius: 52, fill: light, hue: brown}
+  - {at: head, points: [[-51, 4], [-59, -36], [-44, -58], [-24, -58], [-8, -69], [10, -62], [30, -67], [42, -56], [59, -36], [51, 4], [41, -29], [24, -45], [-24, -45], [-41, -29]], fill: ink}
+
+anchors:
+  head_top: {joint: head, offset: [0, -52]}
+  eyes: {joint: head, offset: [0, -10]}
+  mouth: {joint: head, offset: [0, 26]}
+  feet: {joint: root, offset: [0, 438]}
+
+face:
+  joint: head
+  radius: 65
+  # Feature points ride the head joint, so they mirror and scale with it. `size`
+  # means an eye's radius, a brow's or mouth's half-width, a nose's length.
+  features:
+    brow_l: {offset: [-21, -28], size: 13}
+    brow_r: {offset: [21, -28], size: 13}
+    eye_l:  {offset: [-21, -12], size: 9}
+    eye_r:  {offset: [21, -12], size: 9}
+    nose:   {offset: [0, 4], size: 11}
+    mouth:  {offset: [0, 26], size: 17}
+
+gaze:
+  origin: eyes
+
+poses:
+  standing_neutral:
+    elbow_l: -5
+    elbow_r: 5
+
+  arms_crossed:
+    elbow_l: 20
+    wrist_l: -122
+    elbow_r: -20
+    wrist_r: 134
+
+  pointing:
+    elbow_r: -85
+    wrist_r: 0
+    elbow_l: -8
+
+  hands_on_hips:
+    elbow_l: 35
+    wrist_l: -71
+    elbow_r: -35
+    wrist_r: 71
+
+  walking:
+    spine: 3
+    elbow_l: 26
+    wrist_l: -16
+    elbow_r: -32
+    wrist_r: -24
+    knee_l: -24
+    ankle_l: 8
+    knee_r: 20
+    ankle_r: 16
+
+  running:
+    spine: 12
+    head: -6
+    elbow_l: 44
+    wrist_l: -84
+    elbow_r: -58
+    wrist_r: -84
+    knee_l: -66
+    ankle_l: 74
+    knee_r: 30
+    ankle_r: 60
+
+  # The hands rest on the lap.
+  sitting:
+    elbow_l: -21
+    wrist_l: -14
+    elbow_r: 4
+    wrist_r: -36
+    knee_l: -82
+    ankle_l: 90
+    knee_r: -82
+    ankle_r: 74
+
+  waving:
+    elbow_l: 6
+    elbow_r: -118
+    wrist_r: -54
+
+  # Turning a shoulder lifts it: the arm hangs from a joint beside the neck.
+  shrugging:
+    head: 10
+    shoulder_l: 32
+    wrist_l: 80
+    shoulder_r: -32
+    wrist_r: -80
+
+  # A hand at the chin, its elbow resting on the other forearm.
+  thinking:
+    head: 10
+    shoulder_r: -50
+    elbow_r: 7
+    wrist_r: -176
+    elbow_l: -37
+    wrist_l: -66
+
+expressions:
+  neutral:  {}
+  happy:    {mouth: smile}
+  laughing: {brow: raised,      eyes: closed,   mouth: grin}
+  coy:      {brow: raised,       eyes: narrowed, mouth: small}
+  bored:    {brow: lowered,     eyes: half,     mouth: flat}
+  scared:   {brow: angled_out,  eyes: wide,     mouth: open}
+  sad:      {brow: angled_out,  eyes: half,     mouth: frown}
+  angry:    {brow: angled_in,   eyes: narrowed, mouth: frown}
+  shouting: {brow: angled_in,   eyes: wide,     mouth: open}
+  surprise: {brow: raised,      eyes: wide,     mouth: open}
 ```

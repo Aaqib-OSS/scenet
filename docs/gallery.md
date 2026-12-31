@@ -18,7 +18,7 @@ Learn it in the tour: [Your first panel](tutorial/first_panel.md).
 
 [![A page of 3 panels. Long shot. In the rain. Alice, left, pointing, sweating, looking at Bob; Bob, centre, arms crossed. Caption: Eight o'clock. Still raining. Sound effect: VROOM. Alice: That was our bus! Bob: Then we take the train. Medium close-up. Alice, centre, scared. Alice, thinking: We'll never make it. Ana, left; Ben, centre. Caption: Platform 4. Ten past nine. Ana: Is it always this late? Ben: Only when it rains somewhere else.](images/gallery/38-tour.page-1.svg)](gallery/tour.md)
 
-One page lettered over pictures in colour: posed puppets, figures a picture draws, a caption, a thought, a sound and an inset.
+One page lettered over pictures somebody painted, which are small, so its backgrounds look soft when you enlarge the page.
 
 ### Two characters
 
@@ -330,6 +330,12 @@ Frames that run past the trim to the bleed line, with no border there: every edg
 
 A French page that says it is French, and whose it is: the language a screen reader pronounces it in, and its title, makers and rights in the page and the PDF.
 
+### An umbrella for two
+
+[![A page of 4 panels. Long shot. A street at dusk, in the rain. Alice, left, pointing, shouting, looking at Bob; Bob, centre, shrugging, happy. Caption: 8 p.m. Alice: You forgot your umbrella! Medium close-up. A street at dusk, in the rain. Bob, centre, coy. Bob: We can share yours. Medium close-up. A street at dusk, in the rain. Alice, centre, scared, sweating. Alice, thinking: Mine? Long shot. A street at night, in the rain. Alice, left, running, laughing; Bob, right, running, laughing. Sound effect: KRAKOOM. Bob, shouting: RUN!](images/gallery/80-umbrella-for-two.page-1.svg)](gallery/umbrella-for-two.md)
+
+A story of four panels with no picture file: Scenet draws the street, the rain, the people, the balloons and the thunder.
+
 ## Comic scripts
 
 Learn it in the tour: [Comic scripts](tutorial/comic_scripts.md).
@@ -421,6 +427,12 @@ A photograph supplied as a JPEG, told from a PNG by its first bytes; its size al
 [![A page of 5 panels. Full shot. The docks at dusk. Alice, centre left; Pip, centre right, walking, looking at Alice. Pip: Is that our boat? Alice: Not yet. Cowboy shot. The docks at dusk. Pip, centre, waving, happy. Pip: Hello, boat! Cowboy shot. The docks at dusk. Pip, centre, arms up, surprised. Pip: It's enormous! Cowboy shot. The docks at dusk. Pip, centre, scared. Pip, whispering: And so loud. Full shot. The docks at dusk. Alice, centre left, happy; Pip, centre right, sad, looking at Alice. Pip: It's going without us. Alice: That one wasn't ours.](images/gallery/69-a-puppet-of-your-own.page-1.svg)](gallery/a-puppet-of-your-own.md)
 
 Pip, a child five heads tall, is drawn from a puppet file beside the gallery, which the cast names by its path.
+
+### Two dressed puppets
+
+[![A page of 10 panels. Long shot. Alice, left; Bob, right. Caption: standing\_neutral, neutral. Long shot. Alice, left, arms crossed, angry; Bob, right, arms crossed, angry. Caption: arms\_crossed, angry. Long shot. Alice, left, hands on hips, bored; Bob, right, hands on hips, bored. Caption: hands\_on\_hips, bored. Long shot. Alice, left, pointing, shouting; Bob, right, pointing, shouting. Caption: pointing, shouting. Long shot. Alice, left, waving, happy; Bob, right, waving, happy. Caption: waving, happy. Long shot. Alice, left, thinking, coy; Bob, right, thinking, coy. Caption: thinking, coy. Long shot. Alice, centre left, shrugging, surprised; Bob, centre right, shrugging, surprised. Caption: shrugging, surprise. Long shot. Alice, centre left, walking, sad; Bob, centre right, walking, sad. Caption: walking, sad. Long shot. Alice, centre left, running, scared; Bob, centre right, running, scared. Caption: running, scared. Long shot. Alice, left, sitting, laughing; Bob, right, sitting, laughing. Caption: sitting, laughing.](images/gallery/81-dressed-puppets.page-1.svg)](gallery/dressed-puppets.md)
+
+Alice and Bob with hair and clothes, each drawn from a puppet file whose parts are shapes with a fill and a colour, in every pose and expression.
 
 ## Right to left
 
