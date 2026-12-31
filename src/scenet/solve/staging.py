@@ -226,12 +226,15 @@ def _shown_down_to(puppet: Stature, shot: ShotType) -> float:
 def _tops(members: list[Stature], *, whole: bool) -> tuple[float, float]:
     """How far above a shared floor the first member's top counts as being, and the tallest's.
 
-    A first member who is seated counts as standing, up to the tallest, so that who is written
-    first changes little.
+    A first member who is seated counts as tall as beside each of the others when both stand, up
+    to their own standing height, so that who is written first changes little.
     """
-    above = [puppet.above_floor(whole=whole) for puppet in members]
-    tallest = max(above)
-    return max(above[0], min(members[0].standing, tallest)), tallest
+    first = members[0]
+    beside = max(
+        each.above_floor(whole=whole) - max(0.0, each.standing - first.standing) for each in members
+    )
+    counts = max(first.above_floor(whole=whole), min(first.standing, beside))
+    return counts, max(each.above_floor(whole=whole) for each in members)
 
 
 def _ground_line_limit(

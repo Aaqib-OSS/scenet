@@ -15,6 +15,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from jsonschema import Draft202012Validator
+from pydantic import ValidationError
 
 import scenet
 from scenet.assets.contract import (
@@ -25,6 +26,7 @@ from scenet.assets.contract import (
     PuppetSpec,
     default_library,
 )
+from scenet.cli import main
 from scenet.diagnostics import diagnose_source
 from scenet.safe_yaml import load
 from scenet.schema import panel_schema, puppet_schema, scene_schema, strict_schema
@@ -90,6 +92,50 @@ class TestEveryPuppet:
         assert missing in found.message
         assert whose in found.message
 
+    @pytest.mark.parametrize("command", ["check", "build"])
+    @pytest.mark.parametrize(
+        ("what", "whose"),
+        [("poses", "every person"), ("expressions", "every puppet with a face")],
+    )
+    def test_a_file_on_disk_is_told_what_to_add_and_not_quoted(
+        self,
+        command: str,
+        what: str,
+        whose: str,
+        tmp_path: Path,
+        capsys: pytest.CaptureFixture[str],
+    ):
+        """What it leaves out are Scenet's names. What it holds may be any file's."""
+        core = HUMAN if what == "poses" else CORE_EXPRESSIONS
+        kid = _kid()
+        kid["name"] = "hushed"
+        left_out = core[-2:]
+        for name in left_out:
+            del kid[what][name]
+        kid[what]["whispered"] = {}
+        (tmp_path / "kid.puppet.yaml").write_text(dump(kid), encoding="utf-8")
+        document = tmp_path / "p.panel.yaml"
+        document.write_text("cast: {a: {reference: kid.puppet.yaml}}\n", encoding="utf-8")
+        output = ["-o", str(tmp_path / "p.svg")] if command == "build" else []
+        assert main([command, str(document), *output]) == 1
+        printed = capsys.readouterr()
+        said = printed.out + printed.err
+        assert (
+            f": the puppet declares no '{left_out[0]}', '{left_out[1]}' of the {what} {whose} "
+            f"declares: {', '.join(core)}. Add them under `{what}`; a puppet may declare more "
+            f"{what} of its own"
+        ) in said
+        assert "hushed" not in said
+        assert "whispered" not in said
+
+    def test_one_left_out_is_it_and_not_them(self):
+        kid = _kid()
+        del kid["poses"]["pointing"]
+        with pytest.raises(
+            ValidationError, match=r"no 'pointing' of the .*\. Add it under `poses`"
+        ):
+            PuppetSpec.model_validate(kid)
+
     def test_a_puppet_may_declare_more(self):
         assert "cartwheel" in KID
         files = {KID_PATH: KID.encode()}
@@ -133,7 +179,7 @@ def test_a_document_of_core_names_is_valid_with_any_conforming_puppet(
 
 class TestTheSchema:
     def test_it_refuses_an_invented_pose_for_a_shipped_puppet(self):
-        document = {"cast": {"a": {"reference": "alice", "pose": "shrugging"}}}
+        document = {"cast": {"a": {"reference": "alice", "pose": "levitating"}}}
         assert _errors(panel_schema(), document)
         assert _errors(scene_schema(), {**document, "panels": {"one": {}}})
 
@@ -197,8 +243,20 @@ class TestEachPlanHasItsOwnCore:
         for plan in BodyPlan:
             assert CORE_POSES[plan][0] == DEFAULT_POSE
 
-    def test_the_human_core_is_what_it_was(self):
-        assert HUMAN == ("standing_neutral", "arms_crossed", "hands_on_hips", "pointing")
+    def test_the_human_core_is_the_ten_of_388(self):
+        # Final: a puppet somebody wrote declares these, and one more would refuse it.
+        assert HUMAN == (
+            "standing_neutral",
+            "arms_crossed",
+            "hands_on_hips",
+            "pointing",
+            "walking",
+            "running",
+            "sitting",
+            "waving",
+            "shrugging",
+            "thinking",
+        )
 
     def test_a_quadrupeds_is_its_own(self):
         assert CORE_POSES[BodyPlan.QUADRUPED] == ("standing_neutral", "sitting", "lying", "running")

@@ -125,7 +125,7 @@ scenet build hello.panel.yaml
 
 ```text
 wrote hello.svg
-hello.panel.yaml: note: camera-retreated: camera retreated to 89% of the requested 'medium_shot' framing so the cast would fit across the panel
+hello.panel.yaml: note: camera-retreated: camera retreated to 93% of the requested 'medium_shot' framing so the cast would fit across the panel
 ```
 
 ## What the compiler decided
@@ -142,7 +142,7 @@ scenet build hello.panel.yaml --core --debug
 wrote hello.svg
 wrote hello.core.json
 wrote hello.debug.svg
-hello.panel.yaml: note: camera-retreated: camera retreated to 89% of the requested 'medium_shot' framing so the cast would fit across the panel
+hello.panel.yaml: note: camera-retreated: camera retreated to 93% of the requested 'medium_shot' framing so the cast would fit across the panel
 ```
 
 `hello.core.json` is readable, and diffable. `hello.debug.svg` draws over the panel the
@@ -233,7 +233,7 @@ scenet check typo.panel.yaml  # exits 1
 ```
 
 ```text
-typo.panel.yaml:2:35: unknown-pose: puppet 'alice' has no pose 'pointng'; available: ['arms_crossed', 'hands_on_hips', 'pointing', 'standing_neutral']
+typo.panel.yaml:2:35: unknown-pose: puppet 'alice' has no pose 'pointng'; available: ['arms_crossed', 'hands_on_hips', 'pointing', 'running', 'shrugging', 'sitting', 'standing_neutral', 'thinking', 'walking', 'waving']
 ```
 
 Each finding gives the file, the line and column, a rule, and what is wrong. The rule is the

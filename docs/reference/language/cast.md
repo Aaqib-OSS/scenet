@@ -33,7 +33,7 @@ cast:
   - {id: bob, reference: bob, at: right_third, facing: left}
 ```
 
-![Four characters side by side in the four shipped poses: standing, arms crossed, pointing and hands on hips](../../images/gallery/11-poses.svg)
+![Alice and Bob in the ten core poses, one panel each: standing, arms crossed, hands on hips, pointing, waving, thinking, shrugging, walking, running and sitting](../../images/gallery/11-poses.page-1.svg)
 
 A panel may have **no cast at all**, `cast` left out or empty: an establishing shot of a place, an
 insert on an object. Its setting is drawn, its captions and sounds placed, and its description
@@ -187,16 +187,16 @@ A pose the puppet declares, by name.
 |---|---|
 | Where | A `.panel.yaml`; a panel under `panels:`; beside `panels:`, for every panel. In a comic script: `@cast:` in a panel, or `cast:` in the front matter |
 | Type | a name, or text |
-| Values | `standing_neutral`, `arms_crossed`, `hands_on_hips`, `pointing` |
+| Values | `standing_neutral`, `arms_crossed`, `hands_on_hips`, `pointing`, `walking`, `running`, `sitting`, `waving`, `shrugging`, `thinking` |
 | Default | `standing_neutral` |
 | Since | 0.1 |
 | Diagnostics | [`invalid-field`](../diagnostics.md#invalid-field), [`unknown-pose`](../diagnostics.md#unknown-pose), [`conflicting-cast`](../diagnostics.md#conflicting-cast) |
 | In the gallery | [Poses and facing](../../gallery.md#poses-and-facing) |
 <!-- /facts -->
 
-A pose is a named set of joint angles the puppet declares. `alice` and `bob` declare
-`standing_neutral`, `arms_crossed`, `pointing` and `hands_on_hips`; a puppet file declares its
-own, and `standing_neutral` is required of every puppet, since it is what a member gets unasked.
+A pose is a named set of joint angles the puppet declares. `alice` and `bob` declare the ten
+[core poses](puppet.md#the-core-vocabulary) of a person, as every puppet of a person does; a puppet
+file may declare more of its own. `standing_neutral` is what a member gets unasked.
 A name the puppet does not declare is `unknown-pose`, listing the ones it does: a misspelt pose
 is a perfectly good string to the grammar, so only the library can tell `pointing` from
 `smirking`.

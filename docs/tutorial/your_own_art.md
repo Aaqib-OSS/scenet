@@ -363,13 +363,14 @@ poses:
     elbow_r: -155
     wrist_r: 20
 
-  # The core poses every person declares, so a document that keeps to them works with pip:
-  # the same joints as the shipped puppets, so the same angles.
+  # The rest of the ten core poses every person declares, `standing_neutral` and `waving` being
+  # above, so a document that keeps to them works with pip. The same joints as the shipped
+  # puppets, so the same angles, but where a hand has to meet the lap or a chin this low.
   arms_crossed:
-    elbow_l: -25
-    wrist_l: -75
-    elbow_r: 25
-    wrist_r: 75
+    elbow_l: 20
+    wrist_l: -122
+    elbow_r: -20
+    wrist_r: 134
 
   pointing:
     elbow_r: -85
@@ -377,10 +378,61 @@ poses:
     elbow_l: -8
 
   hands_on_hips:
-    elbow_l: 20
-    wrist_l: -110
-    elbow_r: -20
-    wrist_r: 110
+    elbow_l: 38
+    wrist_l: -72
+    elbow_r: -38
+    wrist_r: 72
+
+  walking:
+    spine: 3
+    elbow_l: 26
+    wrist_l: -16
+    elbow_r: -32
+    wrist_r: -24
+    knee_l: -24
+    ankle_l: 8
+    knee_r: 20
+    ankle_r: 16
+
+  running:
+    spine: 12
+    head: -6
+    elbow_l: 44
+    wrist_l: -84
+    elbow_r: -58
+    wrist_r: -84
+    knee_l: -66
+    ankle_l: 74
+    knee_r: 30
+    ankle_r: 60
+
+  # The hands rest on the lap.
+  sitting:
+    elbow_l: -13
+    wrist_l: -28
+    elbow_r: 11
+    wrist_r: -43
+    knee_l: -80
+    ankle_l: 88
+    knee_r: -80
+    ankle_r: 72
+
+  # Turning a shoulder lifts it: the arm hangs from a joint beside the neck.
+  shrugging:
+    head: 10
+    shoulder_l: 32
+    wrist_l: 80
+    shoulder_r: -32
+    wrist_r: -80
+
+  # A hand at the chin, its elbow resting on the other forearm.
+  thinking:
+    head: 10
+    shoulder_r: -40
+    elbow_r: 8
+    wrist_r: -164
+    elbow_l: -34
+    wrist_l: -61
 
 expressions:
   neutral:  {}
@@ -412,7 +464,7 @@ A puppet file is the character's geometric contract, nothing more:
 - the [`poses`](../reference/language/puppet.md#poses) and
   [`expressions`](../reference/language/puppet.md#expressions) it can take, by name.
 
-Pip's are its own: it waves and throws its arms up, where Alice points.
+Pip has the ten poses every person has, and one of its own: it throws its arms up.
 
 A character that is not a person says so with its
 [`body_plan`](../reference/language/puppet.md#body_plan). A dog declares four landmarks where a
@@ -436,9 +488,9 @@ body_plan: quadruped
 # playground writes it there for you, and Puppet... adds one of your own the same way.
 #
 # A puppet file says what a character is made of -- landmarks, joints, the parts drawn, a
-# face -- and the poses and expressions it can take, by name. Pip's are its own: it waves
-# and throws its arms up, where alice points and crosses hers. This page draws every pose
-# and every expression pip has.
+# face -- and the poses and expressions it can take, by name. Pip has
+# the ten poses every puppet of a person has, and one of its own, its arms thrown up. The
+# panels below draw every pose and every expression pip has, and five of them are on the page.
 #
 # Pip is five heads tall to alice's seven and a half. The camera frames each shot by the
 # landmarks a puppet declares, counted in heads, so pip fills a panel of its own at the
@@ -462,6 +514,8 @@ pages:
 panels:
   quay:
     camera: {shot: full_shot}
+    cast:
+      pip: {pose: walking}
     staging: [alice left_of pip, pip looking_at alice, alice ground_shared_with pip]
     script:
       - say: {by: pip, text: "Is that our boat?"}
@@ -520,7 +574,7 @@ panels:
     camera: {shot: cowboy_shot}
     cast:
       alice: null
-      pip: {expression: coy, at: center}
+      pip: {pose: thinking, expression: coy, at: center}
     script:
       - say: {by: pip, text: "Can we go on the next one?"}
 
@@ -528,9 +582,25 @@ panels:
     camera: {shot: cowboy_shot}
     cast:
       alice: null
-      pip: {expression: laughing, at: center}
+      pip: {pose: shrugging, expression: laughing, at: center}
     script:
       - say: {by: pip, text: "It's honking at us!"}
+
+  chase:
+    camera: {shot: full_shot}
+    cast:
+      alice: null
+      pip: {pose: running, expression: shouting, at: center}
+    script:
+      - say: {by: pip, text: "Come back!", kind: shout}
+
+  rest:
+    camera: {shot: full_shot}
+    cast:
+      alice: null
+      pip: {pose: sitting, expression: bored, at: center}
+    script:
+      - say: {by: pip, text: "Boats are slow."}
 
   gone:
     camera: {shot: full_shot}
@@ -543,7 +613,7 @@ panels:
       - say: {by: alice, text: "That one wasn't ours."}
 ```
 
-![A page of 5 panels. Full shot. The docks at dusk. Alice, centre left; Pip, centre right, looking at Alice. Pip: Is that our boat? Alice: Not yet. Cowboy shot. The docks at dusk. Pip, centre, waving, happy. Pip: Hello, boat! Cowboy shot. The docks at dusk. Pip, centre, arms up, surprised. Pip: It's enormous! Cowboy shot. The docks at dusk. Pip, centre, scared. Pip, whispering: And so loud. Full shot. The docks at dusk. Alice, centre left, happy; Pip, centre right, sad, looking at Alice. Pip: It's going without us. Alice: That one wasn't ours.](../images/gallery/69-a-puppet-of-your-own.page-1.svg)
+![A page of 5 panels. Full shot. The docks at dusk. Alice, centre left; Pip, centre right, walking, looking at Alice. Pip: Is that our boat? Alice: Not yet. Cowboy shot. The docks at dusk. Pip, centre, waving, happy. Pip: Hello, boat! Cowboy shot. The docks at dusk. Pip, centre, arms up, surprised. Pip: It's enormous! Cowboy shot. The docks at dusk. Pip, centre, scared. Pip, whispering: And so loud. Full shot. The docks at dusk. Alice, centre left, happy; Pip, centre right, sad, looking at Alice. Pip: It's going without us. Alice: That one wasn't ours.](../images/gallery/69-a-puppet-of-your-own.page-1.svg)
 
 ```bash
 scenet build docks.scene.yaml

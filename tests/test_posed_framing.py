@@ -11,7 +11,8 @@ The poses here are this file's own, so that no change to a shipped one moves a t
 
 from collections import Counter
 from collections.abc import Callable
-from itertools import pairwise
+from dataclasses import replace
+from itertools import pairwise, permutations
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +37,7 @@ from scenet.geom import BBox, Point
 from scenet.ir import CameraAngle, ShotType
 from scenet.safe_yaml import load
 from scenet.solve.camera import SHOT_TABLE, CameraSolution, Retreat, headroom_for, solve_camera
-from scenet.solve.staging import _fit_cast_across_frame
+from scenet.solve.staging import _fit_cast_across_frame, _tops
 from tests.strategies import dump
 from tests.test_body_plans import _example
 
@@ -447,6 +448,50 @@ def test_the_body_is_in_the_panel_in_any_pose(
     assert (drawn.y >= -1e-3 and drawn.bottom <= HEIGHT + 1e-3) or (camera.scale <= standing.scale)
 
 
+def _armed(shins: int, blade: int, pose: dict[str, float]) -> PuppetSpec:
+    """Alice with shins this wide and a blade this long, in a pose called `any`."""
+    data = _shipped("alice")
+    for part in data["parts"]:
+        if str(part.get("to", "")).startswith("ankle"):
+            part["width"] = shins
+    data["joints"]["tip"] = {"parent": "wrist_r", "offset": [0, blade]}
+    data["parts"].append({"from": "wrist_r", "to": "tip", "width": 8})
+    data["poses"]["any"] = pose
+    return _spec(data)
+
+
+@settings(max_examples=150, deadline=None)
+@given(
+    shins=st.integers(8, 100),
+    blade=st.integers(1, 480),
+    pose=_ANY_POSE,
+    angle=st.sampled_from(ANGLES),
+    shot=st.sampled_from(WHOLE),
+)
+def test_a_figure_larger_than_standing_is_clear_of_the_frame(
+    shins: int, blade: int, pose: dict[str, float], angle: CameraAngle, shot: ShotType
+):
+    """Rule 3: all that is drawn is 0.01 of the panel from its top and bottom."""
+    armed = _armed(shins, blade, pose)
+    posed = stature(armed, "any")
+    camera = _camera(posed, shot, angle)
+    drawn = _span(armed, "any", camera, camera.root_y_framed(posed))
+    standing = _camera(stature(armed, "standing_neutral"), ShotType.FULL_SHOT, angle)
+    clear = HEIGHT * 0.01 - 1e-3
+    assert (drawn.y >= clear and drawn.bottom <= HEIGHT - clear) or (camera.scale <= standing.scale)
+
+
+@pytest.mark.parametrize(("shins", "blade", "pose"), [(40, 1, "sitting"), (48, 300, "running")])
+def test_thick_legs_and_a_long_blade_are_clear_of_the_frame(shins: int, blade: int, pose: str):
+    """Both were once within 2 units of the frame."""
+    armed = _armed(shins, blade, dict(ALICE.poses[pose]))
+    posed = stature(armed, "any")
+    camera = _camera(posed, ShotType.FULL_SHOT)
+    drawn = _span(armed, "any", camera, camera.root_y_framed(posed))
+    assert drawn.y >= HEIGHT * 0.01 - 1e-6
+    assert drawn.bottom <= HEIGHT * 0.99 + 1e-6
+
+
 class TestAShotOfTheWholeFigure:
     """Rule 3: it measures the body, not from the head to the floor."""
 
@@ -479,7 +524,7 @@ class TestAShotOfTheWholeFigure:
     def test_arms_raised_from_a_crouch_make_it_smaller(self):
         """There is room to spare: the hands are kept in, and she is still larger than standing."""
         data = _shipped("alice")
-        crouch = {"knee_l": -130, "ankle_l": 150, "knee_r": -130, "ankle_r": 150}
+        crouch = {"knee_l": -120, "ankle_l": 120, "knee_r": -120, "ankle_r": 120}
         data["poses"] |= {"low": crouch, "reaching": {**crouch, "elbow_l": 180, "elbow_r": 180}}
         spec = _spec(data)
         low, reaching, standing = (
@@ -541,7 +586,8 @@ class TestNobodyFloats:
         camera = _camera(posed, ShotType.MEDIUM_SHOT)
         floor = camera.ground_y_of(posed, camera.root_y_framed(posed))
         assert posed.overhang * camera.scale > HEIGHT * 0.04
-        assert floor + posed.overhang * camera.scale == pytest.approx(HEIGHT)
+        # And clear of the frame, by a hundredth of the panel.
+        assert floor + posed.overhang * camera.scale == pytest.approx(HEIGHT * 0.99)
 
     def test_beside_others_it_is_no_lower_than_its_own_feet_would_be(self):
         """A long thin panel: the second is lying down, on no ground they share."""
@@ -617,17 +663,29 @@ class TestNoPoseMakesThePictureJump:
 def _beside(
     *figures: Stature, shot: ShotType, angle: CameraAngle = CameraAngle.EYE_LEVEL
 ) -> CameraSolution:
-    """The camera for two figures on one ground line, in a panel wide enough for them."""
+    """The camera for figures on one ground line, in a panel wide enough for them."""
+    names = "abc"[: len(figures)]
+    cast = ", ".join(f"{name}: {{reference: alice, at: center}}" for name in names)
+    staging = ", ".join(
+        f"{one} left_of {two}, {one} ground_shared_with {two}" for one, two in pairwise(names)
+    )
     panel = parse_panel(
         f"panel: {{size: [9000, {HEIGHT:.0f}]}}\n"
         f"camera: {{shot: {shot.value}, angle: {angle.value}}}\n"
-        "cast: {a: {reference: alice, at: left_third}, b: {reference: bob, at: right_third}}\n"
-        "staging: [a left_of b, a ground_shared_with b]\n"
+        f"cast: {{{cast}}}\n"
+        f"staging: [{staging}]\n"
     )
-    statures = dict(zip("ab", figures, strict=True))
     return _fit_cast_across_frame(
-        panel, {"a": ALICE, "b": BOB}, statures, _camera(figures[0], shot, angle)
+        panel,
+        dict.fromkeys(names, ALICE),
+        dict(zip(names, figures, strict=True)),
+        _camera(figures[0], shot, angle),
     )
+
+
+def _for_the_feet(camera: CameraSolution) -> bool:
+    """Whether it retreats for the feet by more than two ways of computing one height differ."""
+    return camera.pullback < 1 - 1e-9 and camera.retreated_for is Retreat.FEET
 
 
 class TestTwoOnOneGround:
@@ -684,6 +742,113 @@ class TestTwoOnOneGround:
         cast = pair if posed_first else pair[::-1]
         scales = [_beside(*cast, shot=shot, angle=angle).scale for shot in SHOTS]
         assert scales == sorted(scales)
+
+
+SMALL = _spec(_small())
+
+
+class TestTheFirstMemberCounts:
+    """As tall as it is beside each of the others when both stand, so an order changes little."""
+
+    @pytest.mark.parametrize("angle", ANGLES)
+    @pytest.mark.parametrize("pose", ["standing_neutral", *POSES])
+    @pytest.mark.parametrize("shot", WHOLE)
+    def test_a_pair_in_one_pose_retreats_for_the_feet_only_as_it_does_standing(
+        self, shot: ShotType, pose: str, angle: CameraAngle
+    ):
+        """Whichever is first. At a low angle Bob's head already needs it when both stand."""
+        for pair in permutations((ALICE, BOB)):
+            posed, stood = (
+                _beside(*(stature(each, taken) for each in pair), shot=shot, angle=angle)
+                for taken in (pose, "standing_neutral")
+            )
+            assert _for_the_feet(stood) or not _for_the_feet(posed)
+            assert _for_the_feet(stood) == (
+                shot is ShotType.FULL_SHOT and angle is CameraAngle.LOW and pair[0] is ALICE
+            )
+
+    @pytest.mark.parametrize("pose", ["standing_neutral", *POSES])
+    @pytest.mark.parametrize("shot", CLOSER[:-2])
+    def test_a_pair_in_one_pose_retreats_the_same_in_either_order(self, shot: ShotType, pose: str):
+        """Not at the two closest, where the order counts for people who stand, too."""
+        one, two = (
+            _beside(*(stature(each, pose) for each in pair), shot=shot)
+            for pair in permutations((ALICE, BOB))
+        )
+        assert one.pullback == pytest.approx(two.pullback)
+
+    @pytest.mark.parametrize("shot", CLOSER + list(WHOLE))
+    @pytest.mark.parametrize("seated_first", [True, False], ids=["seated-first", "seated-second"])
+    def test_somebody_seated_beside_somebody_standing_counts_as_standing(
+        self, shot: ShotType, seated_first: bool
+    ):
+        seated, standing = stature(ALICE, "on_a_seat"), stature(BOB, "standing_neutral")
+        pair = [seated, standing] if seated_first else [standing, seated]
+        first, tallest = _tops(pair, whole=shot in WHOLE)
+        assert (first, tallest) == ((750 if seated_first else 782), 782)
+
+    def test_somebody_seated_counts_by_whom_they_come_nearest_to_beside(self):
+        """Beside each of the others in turn, and the largest is taken, to the unit."""
+        seated, standing = (stature(ALICE, pose) for pose in ("on_a_seat", "standing_neutral"))
+        # Seated too, and 1.8 times her size: 600 taller when both stand.
+        tall = replace(
+            seated,
+            landmarks={line: 1.8 * down for line, down in seated.landmarks.items()},
+            declared={line: 1.8 * down for line, down in seated.declared.items()},
+            rise=1.8 * seated.rise,
+        )
+        sits = seated.above_floor(whole=True)
+        assert _tops([seated, standing], whole=True) == (750, 750)
+        # A back higher than the head counts where the whole figure is shown.
+        humped = replace(seated, rise=seated.rise + 60)
+        assert _tops([seated, humped], whole=True) == pytest.approx((sits + 60, sits + 60))
+        assert _tops([seated, humped], whole=False)[0] == seated.above_floor(whole=False)
+        assert _tops([seated, tall], whole=True) == (sits, pytest.approx(1.8 * sits))
+        assert _tops([seated, standing, tall], whole=True) == (750, pytest.approx(1.8 * sits))
+
+    def test_two_seated_count_as_they_are(self):
+        seated = [stature(each, "on_a_seat") for each in (ALICE, BOB)]
+        above = [each.above_floor(whole=True) for each in seated]
+        assert above[0] < above[1]
+        assert _tops(seated, whole=True) == (above[0], above[1])
+
+    @pytest.mark.parametrize("shot", SHOTS)
+    @pytest.mark.parametrize(
+        "poses",
+        [
+            ("on_a_seat", "standing_neutral", "seated"),
+            ("on_a_seat", "on_a_seat", "seated"),
+            ("flat_out", "on_a_seat", "walking"),
+            ("bowing", "upside_down", "nodding"),
+        ],
+        ids="-".join,
+    )
+    def test_of_three_only_who_is_first_matters(self, poses: tuple[str, ...], shot: ShotType):
+        people = [
+            stature(puppet, pose) for puppet, pose in zip((ALICE, BOB, SMALL), poses, strict=True)
+        ]
+        for first, one, two in permutations(people):
+            camera = _beside(first, one, two, shot=shot)
+            assert camera == _beside(first, two, one, shot=shot)
+            above = [each.above_floor(whole=camera.whole) for each in (first, one, two)]
+            counts, tallest = _tops([first, one, two], whole=camera.whole)
+            assert above[0] <= counts <= tallest == max(above)
+            # The tallest and everybody's feet are in, at a shot of whole figures.
+            if camera.whole:
+                assert tallest * camera.scale <= HEIGHT * (1 - camera.footroom) + 1e-6
+
+    @pytest.mark.parametrize("angle", ANGLES)
+    @pytest.mark.parametrize("pose", ["standing_neutral", *POSES])
+    @pytest.mark.parametrize("shot", WHOLE)
+    def test_three_in_one_pose_retreat_for_the_feet_only_as_they_do_standing(
+        self, shot: ShotType, pose: str, angle: CameraAngle
+    ):
+        for people in permutations((ALICE, BOB, ALICE)):
+            posed = _beside(*(stature(each, pose) for each in people), shot=shot, angle=angle)
+            stood = _beside(
+                *(stature(each, "standing_neutral") for each in people), shot=shot, angle=angle
+            )
+            assert _for_the_feet(stood) or not _for_the_feet(posed)
 
 
 class TestTheLadder:
