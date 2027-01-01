@@ -290,7 +290,7 @@ A sentence, `subject predicate object`, or `{subject: alice, predicate: left_of,
 |---|---|
 | `left_of` | subject stands left of object: fixes the order across the panel |
 | `right_of` | the same, said the other way round |
-| `in_front_of` | subject is drawn nearer, covering object where they overlap |
+| `in_front_of` | subject is drawn over object; nobody moves, and actors never overlap |
 | `behind` | the same, said the other way round |
 | `looking_at` | subject's gaze turns to object, who may be a voice from off panel |
 | `ground_shared_with` | both stand on one ground line, so short and tall share a floor |
@@ -1171,7 +1171,7 @@ The frame everything else is measured against. A panel has a size and a margin, 
 panel units, and nothing in it is ever given a coordinate: the size says
 what a unit is, and the compiler works out the rest.
 
-![Alice and Bob in a medium close-up, their figures running off the panel's edges while both balloons keep inside its margin](https://creatoan.github.io/scenet/images/gallery/15-margin.svg)
+![Alice in a medium close-up, her arms cut by the sides of the panel, while the balloon and both captions stop at its margin](https://creatoan.github.io/scenet/images/gallery/15-margin.svg)
 
 On a [page](#page-and-pages), a panel is compiled at the size of its frame, and its own
 `size` is not used: the page decides how big the frame is and nothing about what goes in it.
@@ -1573,7 +1573,7 @@ integer painter's order `in_front_of` uses -- the three backdrop planes take neg
 a silhouetted doorway does. And it decides **value**: reading front to back, a mass never gets
 darker.
 
-![Alice and Bob outdoors at dusk, a dark mass on the foreground plane drawn over them like a doorway in silhouette](https://creatoan.github.io/scenet/images/gallery/47-in-front-of-the-cast.svg)
+![Alice and Bob outdoors at dusk, a dark building on the foreground plane drawn over Alice's arm](https://creatoan.github.io/scenet/images/gallery/47-in-front-of-the-cast.svg)
 
 Value comes from the plane and from **nothing else** -- not from the kind. That is what keeps the
 notan reading literal: masses at one distance read as one mass, and their arrangement is what
@@ -1755,7 +1755,7 @@ A picture drawn elsewhere, behind the cast: a PNG or JPEG file, relative to the 
 `image` names a picture drawn elsewhere -- painted, pencilled, photographed or rendered -- and the
 cast is drawn in front of it, lettered by the same rules as on any other backdrop.
 
-![Alice and Bob in front of a photograph of a harbour, supplied as a JPEG](https://creatoan.github.io/scenet/images/gallery/52-a-jpeg.svg)
+![Alice and Bob in front of a painted harbour, supplied as a JPEG](https://creatoan.github.io/scenet/images/gallery/52-a-jpeg.svg)
 
 - **The path is read as a font's is**: relative to the folder the document is in, wherever
   `scenet` was run from, with `/` between folders. An absolute path is refused. Text compiled with
@@ -2099,7 +2099,7 @@ Emanata drawn around the character -- `plewds`, `squeans`, `grawlixes`, `briffit
 Emanata are what a comic draws *around* a character rather than on them. The vocabulary is
 Mort Walker's, from *The Lexicon of Comicana*, and it is closed:
 
-![Alice and Bob in four panels with marks drawn round them: sweat, an oath, dizziness, and dust where one has gone](https://creatoan.github.io/scenet/images/gallery/23-emanata.strip.svg)
+![Alice and Bob in four panels with marks drawn round them: sweat, an oath, dizziness, and dust at Bob's feet](https://creatoan.github.io/scenet/images/gallery/23-emanata.strip.svg)
 
 | Mark | What is drawn | What it says |
 |---|---|---|
@@ -2132,8 +2132,8 @@ written in a balloon -- `"@#$%!"` -- is dialogue, and already works; `grawlixes`
 convention, the symbols over a head.
 
 ```yaml
-camera: {shot: medium_close_up}
-cast: {alice: {reference: alice, expression: angry, marks: [grawlixes, plewds]}}
+camera: {shot: medium_shot, angle: high}
+cast: {alice: {reference: alice, expression: angry, marks: [grawlixes]}}
 ```
 
 **See also:** [Emanata in the asset contract](https://creatoan.github.io/scenet/reference/asset_contract.html#emanata).
@@ -2266,7 +2266,7 @@ How the cast stand to each other, as sentences: `alice left_of bob`. One relatio
 | Default | none |
 | Since | 0.1 |
 | Diagnostics | [`invalid-field`](https://creatoan.github.io/scenet/reference/diagnostics.html#invalid-field), [`unknown-actor`](https://creatoan.github.io/scenet/reference/diagnostics.html#unknown-actor), [`ordering-cycle`](https://creatoan.github.io/scenet/reference/diagnostics.html#ordering-cycle), [`reflexive-relation`](https://creatoan.github.io/scenet/reference/diagnostics.html#reflexive-relation), [`figure-staging`](https://creatoan.github.io/scenet/reference/diagnostics.html#figure-staging), [`dropped-relation`](https://creatoan.github.io/scenet/reference/diagnostics.html#dropped-relation), [`layout`](https://creatoan.github.io/scenet/reference/diagnostics.html#layout) |
-| In the gallery | [Gaze steers balloons](https://creatoan.github.io/scenet/gallery.html#gaze-steers-balloons), [Feet align, heads do not](https://creatoan.github.io/scenet/gallery.html#feet-align-heads-do-not), [Depth and overlap](https://creatoan.github.io/scenet/gallery.html#depth-and-overlap) |
+| In the gallery | [Gaze steers balloons](https://creatoan.github.io/scenet/gallery.html#gaze-steers-balloons), [Feet align, heads do not](https://creatoan.github.io/scenet/gallery.html#feet-align-heads-do-not), [Who is drawn in front](https://creatoan.github.io/scenet/gallery.html#who-is-drawn-in-front) |
 <!-- /facts -->
 
 A list of relations between actors, each written as a sentence, `subject predicate
@@ -2280,9 +2280,13 @@ elsewhere in computer vision.
 | Predicate | Effect | Strength |
 |---|---|---|
 | `left_of`, `right_of` | Fixes the order across the panel | Required |
-| `in_front_of`, `behind` | Fixes the draw order, so the nearer figure covers the other | Required |
+| `in_front_of`, `behind` | Fixes who is drawn over whom, and moves nobody | Required |
 | `looking_at` | Turns the subject's gaze toward the object -- who may be somebody heard [from off panel](#sayoff_panel) | Required |
 | `ground_shared_with` | Stands both on one ground line, so a short figure and a tall one stand on the same floor | Required |
+
+Scenet always keeps actors apart, whatever the staging says. So `in_front_of` and `behind` show only
+where the [marks](#castidmarks) around one head reach another actor. An actor in front covers
+the marks of the actor behind.
 
 A shared ground line hangs under the head of its group's first member in cast order, and the
 camera steps back where somebody on it would be out of the frame: see
@@ -2613,7 +2617,7 @@ the margin and reading order override it freely, and a balloon is placed elsewhe
 cover a face to sit in its zone. Left out, a balloon sits where its speaker and the line before it
 leave room, which is usually high.
 
-![Alice in a full shot with four balloons, each in the corner it asked for: top left, top right, bottom left and bottom right](https://creatoan.github.io/scenet/images/gallery/05-placement-zones.svg)
+![Alice in a full shot with four balloons, which ask for the four corners and sit on either side of her](https://creatoan.github.io/scenet/images/gallery/05-placement-zones.svg)
 
 ```yaml
 cast: {alice: {reference: alice}}
@@ -2823,7 +2827,7 @@ The four kinds are the letterers' own vocabulary, taken from Blambot's *Comic Bo
 Tradition* rather than invented -- for the same reason the predicates were taken from Visual
 Genome. Note that "narration", the obvious guess, is not one of them.
 
-![Alice and Bob on the docks with four captions: a place and time, an inner voice, a line spoken off panel, and an editor's note](https://creatoan.github.io/scenet/images/gallery/16-captions.svg)
+![Alice and Bob with four captions: a place and time, an inner voice, a line spoken off panel, and an editor's note](https://creatoan.github.io/scenet/images/gallery/16-captions.svg)
 
 | Kind | What it is | How it is set |
 |---|---|---|
@@ -2860,7 +2864,7 @@ A caption box is opaque, so its lettering is never the thing at risk -- the text
 whatever is behind it. What a tone changes is whether the **box** reads. Against the value ladder
 the `setting` block produces, a white box on a noon sky is 1.16:1: legible, and invisible.
 
-![Alice in a field under a noon sky, with three captions in three corners: a white box that all but vanishes into the sky, a grey one, and a black one lettered in white](https://creatoan.github.io/scenet/images/gallery/22-caption-tones.svg)
+![Alice in a field under a noon sky, with three captions: a white box that all but vanishes into the sky, a grey one, and a black one lettered in white](https://creatoan.github.io/scenet/images/gallery/22-caption-tones.svg)
 
 | Tone | Fill | Where it comes from | Lettered in |
 |---|---|---|---|
@@ -3079,7 +3083,7 @@ Where the effect would like to sit, one of nine zones of the panel: on its own, 
 With no `from`, the zone the effect would like to sit in. With one, a pull: the effect stays near
 its source and leans toward the zone.
 
-![A sound placed by who makes it but pulled toward the zone it prefers, turned clockwise or the other way](https://creatoan.github.io/scenet/images/gallery/43-sound-pulled-to-a-zone.svg)
+![RING RING in large slanted letters across Bob's legs, and a small tap tap by Alice that slants the other way](https://creatoan.github.io/scenet/images/gallery/43-sound-pulled-to-a-zone.svg)
 
 ```yaml
 cast: {alice: {reference: alice}}
@@ -3187,7 +3191,7 @@ An open effect is all outline, in ink, and no fill, so the art behind shows thro
 what letterers draw for a sound that should not hide the picture.
 
 ```yaml
-setting: {place: street, time: night}
+setting: {place: field, time: day, horizon: low}
 cast: {alice: {reference: alice}}
 script:
   - sfx: {text: WHOOSH, hollow: true}
@@ -3263,7 +3267,7 @@ How the lettering is set: its size, and the face it is set in. Both are the auth
 and the compiler measures every line against exactly what was chosen, because a balloon's size
 decides where it can go.
 
-![A page of two panels of Alice and Bob in the rain, a long shot and a medium shot, every balloon and the caption lettered at the one type size the page sets](https://creatoan.github.io/scenet/images/gallery/29-type-size.page-1.svg)
+![A page of two panels of Alice and Bob, a long shot and a medium shot, every balloon and the caption lettered at the one type size the page sets](https://creatoan.github.io/scenet/images/gallery/29-type-size.page-1.svg)
 
 Set beside `panels:`, lettering is a default every panel inherits, which is how a whole page
 letters at one size you chose. Set on one panel, it letters that panel alone. In a comic script,
@@ -6282,10 +6286,8 @@ oversight.
 <!-- scenet-spec:part=comic-script -->
 # Write a panel as a comic script
 
-Comic writers already have a format. It is not YAML, it has been in use for decades, and
-asking someone to abandon it in order to try a compiler is a poor trade.
-
-So Scenet reads it.
+People who write comics already have a format for their scripts, and have used it for decades.
+Scenet reads that format, so you do not have to learn YAML to write your comic.
 
 *umbrella.script:*
 
@@ -6320,149 +6322,168 @@ ALICE (shouting)
 You what?!
 ```
 
-The lines between the `---` fences are the [front matter](#front-matter): who `ALICE` and `BOB`
-are, which a script has no way to say. Everything under them is the script as a writer writes it.
-Save that as `umbrella.script` and compile it exactly like any other document:
+The lines between the two `---` are the [front matter](#front-matter). They say which drawn
+characters play `ALICE` and `BOB`, because a script has no way to say that. Below them is the
+script, as a writer writes it.
+
+Save this as `umbrella.script`, and build it like any other document:
 
 ```bash
 scenet build umbrella.script --strip
 ```
 
-The gallery's `examples/gallery/13-comic-script.script` is a script like it:
-[open it in the playground](https://creatoan.github.io/scenet/playground/#example=comic-script).
-Each convention below has an example of its own there, written the way writers who use it write.
+The gallery has a similar script, `examples/gallery/13-comic-script.script`: [open it in the
+playground](https://creatoan.github.io/scenet/playground/#example=comic-script). The gallery also
+has an example for each of the ways of writing described below.
 
 ## The rules
+
+In this table, a cue is the name of a character on a line of its own, with their dialogue under it.
+A note is a message from `scenet check` or `scenet build` that does not stop the script from
+compiling.
 
 | Line | Means |
 |---|---|
 | `PANEL 1` | Starts a new panel. `PANEL 1:`, `PANEL 1.` and `Panel One` are the same panel. |
-| `Panel 1. Alice and Bob on a corner.` | Dark Horse's form: the panel, and its description on the same line. |
-| `PANEL 1 (wide)` | The panel, with a note to the artist, which opens its description. `PANEL 1 (wide). Maya waits.` too. |
-| `PAGE 1, PANEL 1` | Both headings on one line. Under a page that is already open, it only starts the panel. |
-| `@shot: full_shot` | A directive. `@shot` and `@angle` set the camera; anything else sets a top-level panel key. Each is written once per panel: a second is reported, not quietly kept. |
-| `ALICE` (all caps, alone) | The lines after it, up to a blank line, are one speech by `ALICE`. |
-| `BOB (small)` | Muttered: smaller type, in a balloon that keeps its room. `(weak)` is the same. |
-| `BOB (whisper)` | Same, with a balloon kind: `(whisper)` or `(whispering)`, `(shout)`, `(shouting)`, `(yell)` or `(yelling)`, `(thought)` or `(thinking)`. `(burst)` is a shout. Several parentheticals, or one with commas, are read together. |
-| `(whispering)` (alone, under a cue) | The same as on the cue's line. A word Scenet does not letter by, `(wearily)`, is left to the artist, with an `unread-parenthetical` note. |
-| `ALICE: (whispering) Hello.` | The same as `ALICE (whispering): Hello.` when Scenet letters by every word in the parentheses. Any other opening is said as written: `ALICE: (sigh) I know.` |
-| `ALICE: Hello.` | A cue with its line on the same line. Dialogue when `ALICE` is in the panel's cast; see below. |
-| `ALICE (V.O.)` | A voice over: the line is a spoken caption by `ALICE`, not a balloon. `(VO)` and `(VOICE OVER)` too. |
-| `ALICE (OP)` | Dark Horse's off-panel speech: Alice is left out of this panel, and her balloon's tail ends on the frame. `(OFF)`, `(off-panel)`, `(O.S.)` and `(O.C.)` too. |
-| `ALICE (OP, left)` | Same, from the side named: `left`, `right`, `top` or `bottom`. A side alone is a note for the artist. |
-| `CAPTION: Midnight.`, `CAP: Midnight.` | A caption box, its text on the same line. |
-| `CAP:` or `CAPTION` (alone) | Dark Horse's form: the caption's text is on the lines under it, to a blank line. |
-| `CAPTION (monologue): ...` | Same, with a caption kind: `(locale)`, `(monologue)`, `(spoken)` or `(editorial)`. `(voice over)` is the spoken kind. |
-| `NARRATION: Midnight.` | The same as `CAPTION:`, in all its forms, unless the cast has a `NARRATION`. |
-| `CAP/ALICE` | Dark Horse's caption carrying a character's speech: a spoken caption by `ALICE`. |
-| `1. ALICE:`, `2) CAP:` | Blambot's numbered lettering items: the number is set aside. `1. ZED`, whom the cast has not, is prose, with a `looks-like-dialogue` note. |
+| `Panel 1. Alice and Bob on a corner.` | The form Dark Horse uses: the panel, and its description on the same line. |
+| `PANEL 1 (wide)` | The panel, with a note to the artist. The note becomes the start of the description. You can also write `PANEL 1 (wide). Maya waits.` |
+| `PAGE 1, PANEL 1` | Both headings on one line. If that page is already open, the line only starts the panel. |
+| `@shot: full_shot` | A directive, which is an instruction to Scenet. `@shot` and `@angle` set the camera. Any other name sets that key of the panel. Write each only once in a panel: Scenet reports a second one. |
+| `ALICE` (in capitals, alone) | A cue. The lines after it, up to a blank line, are one speech by `ALICE`. |
+| `BOB (small)` | Bob mutters: the letters are smaller, and the white space around them stays as wide as for normal letters. `(weak)` does the same. |
+| `BOB (whisper)` | A cue with a kind of balloon: `(whisper)` or `(whispering)`, `(shout)`, `(shouting)`, `(yell)` or `(yelling)`, `(thought)` or `(thinking)`. `(burst)` is a shout. You can write several, each in its own parentheses or separated by commas. |
+| `(whispering)` (alone, under a cue) | The same as on the line of the cue. If Scenet has no lettering for the word, as for `(wearily)`, it leaves the word to the artist and gives an `unread-parenthetical` note. |
+| `ALICE: (whispering) Hello.` | The same as `ALICE (whispering): Hello.`, if Scenet has a lettering for every word in the parentheses. Otherwise the words are part of the speech: `ALICE: (sigh) I know.` |
+| `ALICE: Hello.` | A cue and its dialogue on one line. This works when `ALICE` is in the panel's cast; see below. |
+| `ALICE (V.O.)` | A voice over: Alice's words are in a caption and not in a balloon. You can also write `(VO)` or `(VOICE OVER)`. |
+| `ALICE (OP)` | Alice speaks from outside the panel. She is not drawn, and the tail of her balloon ends at the frame. This is Dark Horse's form. You can also write `(OFF)`, `(off-panel)`, `(O.S.)` or `(O.C.)`. |
+| `ALICE (OP, left)` | The same, from the side you name: `left`, `right`, `top` or `bottom`. A side without `OP` is only a note for the artist. |
+| `CAPTION: Midnight.`, `CAP: Midnight.` | A caption, with its text on the same line. |
+| `CAP:` or `CAPTION` (alone) | Dark Horse's form: the text of the caption is on the lines under it, up to a blank line. |
+| `CAPTION (monologue): ...` | A caption of a given kind: `(locale)`, `(monologue)`, `(spoken)` or `(editorial)`. `(voice over)` is the same as `(spoken)`. |
+| `NARRATION: Midnight.` | The same as `CAPTION:`, in all its forms, unless a character in the cast is called `NARRATION`. |
+| `CAP/ALICE` | Dark Horse's form for a caption that contains a character's speech: a spoken caption by `ALICE`. |
+| `1. ALICE:`, `2) CAP:` | Blambot's form, where each piece of text has a number. Scenet ignores the number. If `ZED` is not in the cast, `1. ZED` is prose, with a `looks-like-dialogue` note. |
 | `SFX: BLAM` | A sound effect. The sound is on the same line. |
-| `SFX (BOB, large): KRAK` | Same, coming from `BOB`, at a size. |
+| `SFX (BOB, large): KRAK` | A sound that comes from `BOB`, in a given size. |
 | `SFX:` (alone) | Dark Horse's form: the sound is on the next line. |
-| `FX: BLAM`, `SOUND: BLAM` | The same as `SFX:`, in all its forms, unless the cast has an `FX` or a `SOUND`. |
-| `NO COPY`, `SILENT`, `MUETTE` | The panel letters nothing, on purpose. Kept in its description. |
-| Anything else | Prose. Preserved, never interpreted. |
-| `PAGE ONE` | Starts a page: the panels under it are laid out on it. See [Pages](#pages). |
-| `PAGE ONE (five panels)` | Dark Horse's form: the page, and how many panels it has. A count its panels do not match is a `panel-count` note. |
-| `PANEL 2` right under `ALICE: Hello.` | A panel: a heading of a word and a number ends the speech. |
-| `PANEL 2 (wide)` right under `ALICE: Hello.` | Part of the speech, with a `looks-like-heading` note: a blank line above it makes it a panel. |
-| `PAGES TWO-THREE` | A double-page spread, laid out as one page for now, with a `pages-as-one-page` note. See [Pages](#pages). |
-| `@tiers: 2 1 2` | Right after a PAGE heading: how many panels each tier of that page holds, from the top. |
-| `## PANEL 2`, `**PANEL 2**`, `---` | Markdown: the markers are stripped and the heading read; a horizontal rule is a blank line. |
-| Before the first heading | The title page: the writer's name and address, the title. Kept, never interpreted. |
+| `FX: BLAM`, `SOUND: BLAM` | The same as `SFX:`, in all its forms, unless a character in the cast is called `FX` or `SOUND`. |
+| `NO COPY`, `SILENT`, `MUETTE` | The panel has no text, on purpose. The words are kept in its description. |
+| Anything else | Prose. Scenet keeps it and does not interpret it. |
+| `PAGE ONE` | Starts a page, which holds the panels under it. See [Pages](#pages). |
+| `PAGE ONE (five panels)` | Dark Horse's form: the page, and how many panels it has. If the number is wrong, you get a `panel-count` note. |
+| `PANEL 2` right under `ALICE: Hello.` | A new panel. A heading made only of a word and a number ends the speech. |
+| `PANEL 2 (wide)` right under `ALICE: Hello.` | Part of the speech, with a `looks-like-heading` note. Put a blank line above it to make it a panel. |
+| `PAGES TWO-THREE` | Two pages that face each other. For now they are laid out as one page, with a `pages-as-one-page` note. See [Pages](#pages). |
+| `@tiers: 2 1 2` | Write it just after a PAGE heading. It says how many panels are in each row of the page, from the top. |
+| `## PANEL 2`, `**PANEL 2**`, `---` | Markdown. Scenet removes the marks and reads the heading. A horizontal rule counts as a blank line. |
+| Before the first heading | The title page: the writer's name and address, the title. Scenet keeps it and does not interpret it. |
 
-**The name of a shot or an angle may be written as you would say it**: `@shot: Close Up`,
-`close-up` and `close_up` are the same shot, as `Plan d'ensemble` and `plan d'ensemble` are.
+**You can write the name of a shot or an angle as you would say it.** `@shot: Close Up`, `close-up`
+and `close_up` are the same shot. So are `Plan d'ensemble` and `plan d'ensemble`.
 
-**A line that only looks like a heading or a directive is prose, and a note says so.** `PANEL 2 Maya
-climbs.` has no full stop after its number, so it opens no panel: `looks-like-heading`. `@shot
-medium_shot` has no colon, and `@shot:` alone no value, so neither sets the shot:
-`looks-like-directive`. A sentence that names a panel, `Panel 2 mirrors it.`, is left alone.
+**If a line only looks like a heading or a directive, it is prose, and a note tells you.** `PANEL 2
+Maya climbs.` has no full stop after the number, so it does not start a panel, and you get a
+`looks-like-heading` note. `@shot medium_shot` has no colon, and `@shot:` alone has no value.
+Neither sets the shot, and you get a `looks-like-directive` note. For a sentence that names a panel,
+such as `Panel 2 mirrors it.`, there is no note.
 
-**A heading's words are also how a sentence goes on**, on a line you wrapped by hand, so how a line
-is set and what is above it count:
+**A heading can look like the end of a sentence that you continued on a new line.** So Scenet also
+looks at how the line is written, and at what is above it:
 
 | Written | Read as |
 |---|---|
-| `PANEL 2`, `Panel two. It is dark.`, `Page 3` | A heading anywhere, right under a speech too. |
-| `PANEL 2 (wide)`, `PANEL TWENTY ONE`, `PAGES 2-3`, `PAGE 2 AND 3`, `PAGE 1, PANEL 2` | A heading, but not in a speech: `Case six (the empty one).` under a cue is spoken. |
-| `panel 2`, `pages 4 and 5.` | In lower case, a heading only with nothing right above it but a blank line, a rule or another heading. |
-| `## panel 2`, `**panel 2**` | A heading: the Markdown says so. |
-| `Page IV`, `Panel II. The sea.` | A heading: a Roman numeral is a number, and names it as written. |
-| `PAGE ALPHA`, `PANEL A` | A heading. A name that is a word needs `PAGE` or `PANEL` in capitals: `Page turn.` is prose. |
+| `PANEL 2`, `Panel two. It is dark.`, `Page 3` | A heading everywhere, even just under a speech. |
+| `PANEL 2 (wide)`, `PANEL TWENTY ONE`, `PAGES 2-3`, `PAGE 2 AND 3`, `PAGE 1, PANEL 2` | A heading, but not in a speech. Under a cue, `Case six (the empty one).` is spoken. |
+| `panel 2`, `pages 4 and 5.` | In small letters, a heading only when the line above is blank, a rule or another heading. |
+| `## panel 2`, `**panel 2**` | A heading, because the Markdown marks say so. |
+| `Page IV`, `Panel II. The sea.` | A heading. A Roman numeral is a number, and the page or panel gets the name as you wrote it. |
+| `PAGE ALPHA`, `PANEL A` | A heading. When the name is a word, `PAGE` or `PANEL` must be in capitals: `Page turn.` is prose. |
 
-The words stay where they were written, and a `looks-like-heading` note says what would make them a
-heading: mostly a blank line above.
+When Scenet does not read such a line as a heading, the words stay where you wrote them. A
+`looks-like-heading` note says what to change, which is usually to add a blank line above.
 
-The one detail that trips people up: **a speaker cue is recognised by the name being all
-caps, not the whole line.** `BOB (whisper)` qualifies, because only `BOB` is tested. Capitals
-with accents are capitals: `HÉLÈNE` and `ZOË` are cues. The script is read composed (Unicode
-NFC), so a name your editor stored as a letter and a separate accent is the same name the
-front matter spells, and a byte-order mark at the start of the file is ignored.
+**In a cue, the name must be in capitals, but not the whole line.** `BOB (whisper)` is a cue,
+because `BOB` is in capitals. Letters with accents count too: `HÉLÈNE` and `ZOË` are cues. Some
+editors store an accent as a separate character. Scenet joins the two (Unicode NFC), so the name
+still matches the one in the front matter. It also ignores a byte-order mark, an invisible character
+that some editors put at the start of a file.
 
-**A speech runs until a blank line.** Wrap a long line of dialogue wherever you like; the lines
-are joined with a space into one balloon. A line that looks like another cue ends the speech
-and starts the next, so two speeches need no blank line between them. After a blank line, prose is
-description again; since a second paragraph of the speech looks the same, the first such line in a
-panel gets a `looks-like-dialogue` note.
+**A speech goes on until a blank line.** You can break a long speech into several lines, and Scenet
+joins them with a space into one balloon. If a line looks like another cue, it ends the speech and
+starts the next, so you do not need a blank line between two speeches.
 
-**A line set nearly as a cue is prose, and a note says so.** `Maya` alone on its line, `@MAYA`,
-`MAYA ^`, `MAYA [whisper]` and `MAYA & THEO` letter nothing, or are lettered as part of the
-speech above. Each is a `looks-like-dialogue` note that says how to write the cue. A balloon has
-one speaker, so two people who speak together have a cue each. `MAYA`, where the cast has `maya`,
-is an error that names `maya`: write both the same.
+After a blank line, the text is description again. A second paragraph of the speech would look the
+same, so the first such line in a panel gets a `looks-like-dialogue` note.
 
-**Underline a word by writing it between underscores**: `I _told_ you.` Scripts underline the
-words to stress, and a letterer sets them in bold italic, which is what the compiler does — in
-dialogue and in captions alike. The rules are in
-[the language reference](https://creatoan.github.io/scenet/reference/language/script.html#saytext). Stars stay in the balloon as you
-type them, since `*sigh*` is lettered so in comics: `I *told* you.` gets a `looks-like-emphasis` note.
+**If a line is nearly a cue but not quite, it is not read as one, and a note tells you.** Examples
+are `Maya` alone on its line, `@MAYA`, `MAYA ^`, `MAYA [whisper]` and `MAYA & THEO`. Scenet does not
+letter them, or takes them as part of the speech above. The `looks-like-dialogue` note says how to
+write the cue. A balloon has only one speaker, so when two people speak together, write a cue for
+each. If you write `MAYA` and the cast has `maya`, you get an error that names `maya`: write both in
+the same way.
 
-**Panel numbers may start again on each page**, as publishers' script formats ask. When they
-do, every panel is named by its page as well: `PANEL 1` under `PAGE TWO` is panel `2-1`, and
-`scenet build` writes it to `name.2-1.svg`. A page spelled out in English is named by its
-number (`PAGE TWO` is page `2`, `PAGE TWENTY-ONE` page `21`); anything else is kept as written
-(`PAGE 3A`). A script that numbers its panels straight through keeps the plain names. Two
-panels that would still share a name, such as `PANEL 1` twice on one page, are reported as
-`duplicate-panel` rather than one quietly replacing the other.
+**To stress a word, put it between underscores**: `I _told_ you.` Writers underline such words in a
+script, and letterers set them in bold italic. Scenet does the same, in dialogue and in captions.
+The rules are in [the language reference](https://creatoan.github.io/scenet/reference/language/script.html#saytext). Stars stay in
+the balloon as you typed them, because comics use them, as in `*sigh*`. So `I *told* you.` gets a
+`looks-like-emphasis` note.
 
-**A sound effect is an `SFX` line**, written where it happens in the script, as publishers ask
-for everything to be listed in reading order. The parenthetical says who or what it comes from — a
-name from the cast — and how loud, `small`, `medium` or `large`, in either order. Dark Horse writes
-`SFX:` as a cue with the sound under it; that works too, and the line under it is the sound however
-it looks — `BLAM` is in capitals, which would otherwise make it a character's cue. An `SFX:` cue with
-nothing under it is reported rather than dropped. Turns, arcs and hollow letters are written in YAML;
-see [`sfx`](https://creatoan.github.io/scenet/reference/language/script.html#sfx).
+**You can start the panel numbers again on each page**, as publishers ask. The name of each panel
+then includes its page: `PANEL 1` under `PAGE TWO` is panel `2-1`, and `scenet build` writes it to
+`name.2-1.svg`. If you write the number of a page in English words, its name uses digits: `PAGE TWO`
+is page `2`, and `PAGE TWENTY-ONE` is page `21`. Otherwise the name stays as you wrote it, as in
+`PAGE 3A`. If your numbers go straight through the whole script, the names stay simple. If two
+panels still have the same name, such as `PANEL 1` twice on one page, Scenet reports
+`duplicate-panel`.
 
-`CAP`, `CAPTION` and `SFX` are checked before speaker cues, because as far as the cue pattern
-is concerned each is a perfectly good character name. So they are reserved, with their French
-twins, in a script as in YAML: none can be a cast member's id. A cast member's id is an
-[identifier](https://creatoan.github.io/scenet/reference/language/identifiers.html), as in YAML: letters, digits, `_` and `-`, so a
-doctor is `DR_NO` rather than `DR. NO`, whose full stop is reserved. A caption or a sound effect with its text to follow also wins over a cue waiting for
-its line — `BOB (whisper)` then `CAPTION: Later.` is a caption, and a note says Bob had nothing
-to say.
+**Write a sound effect on an `SFX` line, at the point where it happens.** Publishers ask for
+everything in reading order. In parentheses, you can say who or what it comes from, with a name from
+the cast, and how loud it is: `small`, `medium` or `large`. The order does not matter.
 
-**A cue may carry its line after a colon**, `ALICE: Hello.`, as Dark Horse's guide itself does. A
-writer's note to the artist looks exactly the same — `NOTE: redraw the rain` — so the line is
-dialogue only when the name is in the panel's cast: the front matter's, and any `@cast:` in the
-panel, wherever in it. A name in capitals that is not in the cast is read as it would otherwise
-be — prose, or a wrapped line of the speech above — and a `looks-like-dialogue` note says so, since
-a misspelled speaker looks the same. A name in lower case, `Junior: Die, you dirty rat!`, is
-dialogue only when it is exactly a cast member's id. Otherwise it is prose, with a
-`looks-like-dialogue` note when it is a cast member's name but for its case, `Alice: Hello.`, or when
-the panel letters nothing at all. To say that a panel is silent on purpose, write `NO COPY` in it.
+In Dark Horse's form, `SFX:` is alone on its line, with the sound under it. That next line is always
+the sound, even `BLAM`, which would otherwise look like a character's name. If there is nothing
+under `SFX:`, Scenet reports it. To turn a sound, bend it or make its letters hollow, use YAML; see
+[`sfx`](https://creatoan.github.io/scenet/reference/language/script.html#sfx).
 
-**A caption can carry speech.** Dark Horse's `CAP/ALICE`, with the words in quotation marks,
-is a `spoken` caption by `ALICE`. The compiler letters a spoken caption's quotation marks itself
-— one opening each box, one closing the speaker's last — so the writer's are taken off rather
-than doubled, and so is one enclosing pair around a balloon's text. A voice over, `ALICE (V.O.)`,
-is the same thing written as a cue: [Blambot](https://blambot.com/pages/comic-script-basics)
-defines `CAPTION (VOICE OVER)` as a character "speaking, but … not in the location shown".
+**`CAP`, `CAPTION` and `SFX` are reserved words**, and so are their French equivalents, in a script
+and in YAML. No character can have one of them as an id, because a caption would look like a cue.
+
+The id of a character follows the same [rules for identifiers](https://creatoan.github.io/scenet/reference/language/identifiers.html)
+as in YAML: letters, digits, `_` and `-`. So write `DR_NO` and not `DR. NO`, because the full stop
+is reserved.
+
+If a caption or a sound effect comes just after a cue, it is still a caption or a sound effect.
+After `BOB (whisper)`, `CAPTION: Later.` is a caption, and a note says that Bob had nothing to say.
+
+**You can write a cue and its dialogue on one line**, `ALICE: Hello.`, as Dark Horse's guide does. A
+note to the artist looks the same: `NOTE: redraw the rain`. So the line is dialogue only if the name
+is in the panel's cast. The cast is the one of the front matter, with any `@cast:` in the panel,
+wherever it is.
+
+If a name in capitals is not in the cast, the line is prose, or part of the speech above. You also
+get a `looks-like-dialogue` note, because you may have misspelt the name.
+
+A name in small letters, as in `Junior: Die, you dirty rat!`, starts dialogue only if it is exactly
+the id of somebody in the cast. Otherwise the line is prose. You get a `looks-like-dialogue` note
+when only the capitals differ from a name in the cast, as in `Alice: Hello.`, or when the panel has
+no text at all. If a panel is silent on purpose, write `NO COPY` in it.
+
+**A caption can contain somebody's speech.** Dark Horse writes `CAP/ALICE`, with the words in
+quotation marks. For Scenet, this is a `spoken` caption by `ALICE`. Scenet adds the quotation marks
+itself: one at the start of each box, and one at the end of the speaker's last box. So it removes
+yours, to avoid having two. It also removes a pair of quotation marks around the whole text of a
+balloon.
+
+A voice over, `ALICE (V.O.)`, is the same thing written as a cue.
+[Blambot](https://blambot.com/pages/comic-script-basics) defines `CAPTION (VOICE OVER)` as a
+character "speaking, but … not in the location shown".
 
 ## A script as publishers ask for it
 
-[Dark Horse's script format](https://images.darkhorse.com/darkhorse08/company/submissions/DHScriptFormatGuides.pdf)
-is the reference house format, and Scenet reads its layout as written:
+[Dark Horse's script
+format](https://images.darkhorse.com/darkhorse08/company/submissions/DHScriptFormatGuides.pdf) is
+the one that many writers follow. Scenet reads a script in this format as it is:
 
 *Part of a script in Dark Horse's format, less its front matter:*
 
@@ -6483,32 +6504,31 @@ THEO (whisper):
 -- because somebody forgot the oil.
 ```
 
-- **The title page** is everything before the first heading. It is kept and never read,
-  as prose is. A name in capitals with a line under it looks like a cue, so it is pointed
-  out as a `looks-like-dialogue` note; a name from the cast there is an error, since it is
-  far more likely a missing PANEL heading. A directive, a caption or a sound effect before
-  the first heading belongs to no panel, and is an error.
-- **A line between a PAGE heading and its first PANEL** belongs to the page, never to the
-  last panel of the page before, which is where it used to end up.
-- **`PAGE ONE (five panels)`** states the count. When the panels under it number something
-  else, a heading has usually been missed, so it is a `panel-count` note. Any other
-  parenthetical, `(splash)` say, is a note to the artist, kept with the prose under the
-  heading and not read as a count.
-- **`Panel 1.` with its description on the same line** is a heading when the label looks
-  like a number — digits, digits and a letter, one letter, or a number in words — so
-  that `Panel shows Alice.` stays the sentence it is.
-- **`--`**, Dark Horse's mark for a speech carried to the next balloon, is kept as written,
-  and is never set at the start of a line or alone on one.
-- **A cue with nothing said under it** is a `looks-like-dialogue` note rather than vanishing.
+- **The title page** is everything before the first heading. Scenet keeps it and does not interpret
+  it. A name in capitals with a line under it looks like a cue, so you get a `looks-like-dialogue`
+  note. If the name is in the cast, you get an error, because a PANEL heading is probably missing.
+  You also get an error for a directive, a caption or a sound effect here, because it belongs to no
+  panel.
+- **A line between a PAGE heading and its first PANEL** belongs to that page.
+- **`PAGE ONE (five panels)`** says how many panels the page has. If the number is different, one of
+  the headings was probably not recognised, so you get a `panel-count` note. Other words in the
+  parentheses, such as `(splash)`, are a note to the artist. Scenet keeps them with the prose under
+  the heading.
+- **`Panel 1.` with its description on the same line** is a heading if a number follows the word
+  `Panel`. The number can be digits, digits and a letter, one letter, or a number in words. So
+  `Panel shows Alice.` stays a sentence.
+- **`--`** is Dark Horse's mark for a speech that goes on in the next balloon. Scenet keeps it as
+  you wrote it. It never puts it at the start of a line or alone on one.
+- **A cue with nothing under it** gets a `looks-like-dialogue` note.
 
-`examples/gallery/31-dark-horse.script` is a script in this format, title page and all:
+`examples/gallery/31-dark-horse.script` is a complete script in this format, with its title page:
 [open it in the playground](https://creatoan.github.io/scenet/playground/#example=dark-horse).
 
 ## A script kept in Markdown
 
-Writers keep scripts in Markdown, so `#` to `######` before a heading, `**` or `__` around
-it or around a label, and a horizontal rule are tolerated: the markers are stripped and the
-convention read. It is not a second format: the text of a line is never rewritten.
+Some writers keep their scripts in Markdown. Scenet accepts its marks: `#` to `######` before a
+heading, `**` or `__` around a heading or a name, and a horizontal rule. It removes the marks and
+reads the line by the same rules as above. It does not change the words.
 
 *Part of a comic script kept in Markdown:*
 
@@ -6525,67 +6545,69 @@ convention read. It is not a second format: the text of a line is never rewritte
 **PANEL 3**
 ```
 
-- **A rule, `---`, `***` or `___`, is a blank line**, and parts two panels as one does.
-- **A name in lower case is a cue when it is a cast id**, written with its line after the
-  colon: `alice:` speaks when the front matter casts `alice`, as a YAML panel would. Alone on
-  its line, a name is a cue only in capitals.
-- **A word between underscores is stressed**, in the lettering. In prose, Markdown's markers
-  round a word are taken off the description a screen reader is given.
+- **A rule, `---`, `***` or `___`, counts as a blank line.**
+- **A name in small letters is a cue if it is the id of somebody in the cast**, and its dialogue is
+  on the same line after a colon. So `alice:` speaks when the front matter has `alice`. Alone on its
+  line, a name must be in capitals.
+- **A word between underscores is stressed** in balloons and captions. In prose, Scenet removes the
+  marks around a word from the description that a screen reader reads.
 
-`examples/gallery/63-a-markdown-script.script` is a script kept this way, with a cover panel
-before its first PAGE heading:
-[open it in the playground](https://creatoan.github.io/scenet/playground/#example=a-markdown-script).
+`examples/gallery/63-a-markdown-script.script` is a script in Markdown, with a cover panel before
+its first PAGE heading: [open it in the
+playground](https://creatoan.github.io/scenet/playground/#example=a-markdown-script).
 
 ## A letterer's script
 
-[Blambot's comic script basics](https://blambot.com/pages/comic-script-basics) asks writers
-to number every item a letterer letters, in reading order, and to say what each is. Scenet
-reads it so:
+A letterer is the person who puts the text in a comic. [Blambot's comic script
+basics](https://blambot.com/pages/comic-script-basics) asks writers to number each piece of text in
+reading order, and to say what each one is. Scenet reads this:
 
-- **`1.`, `2)` before a label** is a lettering item's number, and is set aside.
-- **A caption's kind in parentheses**: `(locale)`, `(monologue)`, `(spoken)`, `(editorial)`,
-  and Blambot's `CAPTION (VOICE OVER)`, which is the spoken kind.
-- **A balloon's kind**: `(OFF)` from outside the panel, with the side it comes from;
-  `(WEAK)`, said faintly, in smaller type; `(BURST)`, shouted.
-- **A sound where it happens**: `SFX:` with the sound on the line under it, its size in the
-  parenthetical, `SFX (small):`.
+- **`1.` or `2)` before a name or a label** is the number of the piece of text. Scenet ignores it.
+- **The kind of a caption is in parentheses**: `(locale)`, `(monologue)`, `(spoken)`, `(editorial)`.
+  Blambot's `CAPTION (VOICE OVER)` is the spoken kind.
+- **The kind of a balloon is in parentheses too**: `(OFF)` for somebody outside the panel, with the
+  side they are on; `(WEAK)` for faint speech, in smaller letters; `(BURST)` for a shout.
+- **A sound is written where it happens**: `SFX:`, with the sound on the line under it. Its size
+  goes in parentheses: `SFX (small):`.
 
-`examples/gallery/68-a-letterers-script.script` is a page of one:
-[open it in the playground](https://creatoan.github.io/scenet/playground/#example=a-letterers-script).
+`examples/gallery/68-a-letterers-script.script` is a page of such a script: [open it in the
+playground](https://creatoan.github.io/scenet/playground/#example=a-letterers-script).
 
 ## Written like a screenplay
 
-A writer coming from film writes a cue as a screenplay does, a name in capitals alone on its line
-with an extension after it, and Scenet reads the extensions it can letter:
+If you come from film, you can write cues as in a screenplay: the name in capitals, alone on its
+line, followed by an extension in parentheses. Scenet reads these:
 
-- **`(V.O.)`**, or `(VOICE OVER)`, is a voice over: a spoken caption by the speaker.
-  `CAPTION (V.O.)` is one nobody is named for.
-- **`(O.S.)`**, and the older `(O.C.)`, is somebody heard from off screen, here off panel, from
-  the side the parenthetical names: `KEEPER (O.S., left)`.
-- **A parenthetical that opens the line**, `ALICE: (whispering) Hello.`, is read as if it were on
-  the cue when Scenet letters by every word in it, and is lettered as written otherwise.
-- **A parenthetical on the line under the cue**, `(whispering)`, is read as if it were on the
-  cue's line. With nothing said under it, or as a whole sentence, `(He's lying.)`, it is what is
-  said, and is lettered.
-- **`(CONT'D)`** asks for nothing.
-- **`(beat)`**, `(pause)` or `(un temps)`, on a line of its own or inside a line, is never lettered,
-  and any other word Scenet does not letter by, `(angrily)`, is left to the artist. An
-  `unread-parenthetical` note says so. To show a beat, end the speech there and give what follows a
-  cue of its own.
+- **`(V.O.)`** or `(VOICE OVER)` is a voice over: a spoken caption by that character. `CAPTION
+  (V.O.)` is one that names no speaker.
+- **`(O.S.)`**, or the older `(O.C.)`, is somebody we hear but do not see. You can add the side they
+  are on: `KEEPER (O.S., left)`.
+- **Parentheses at the start of the dialogue**, as in `ALICE: (whispering) Hello.`, are read as if
+  they were in the cue, if Scenet has a lettering for every word in them. Otherwise they are part of
+  the dialogue.
+- **Parentheses on the line under the cue**, `(whispering)`, are also read as if they were in the
+  cue. But if nothing follows them, or if they contain a whole sentence, as in `(He's lying.)`, they
+  are the dialogue.
+- **`(CONT'D)`** has no effect.
+- **`(beat)`**, `(pause)` or `(un temps)` is never put in the balloon, whether it is on its own line
+  or inside the dialogue. Other words that Scenet has no lettering for, such as `(angrily)`, are
+  left to the artist. An `unread-parenthetical` note tells you. To show a beat, end the speech
+  there, and write a new cue for what follows.
 
-One habit changes. A slugline in capitals alone on its line looks like a cue, so write the panel's
-description after it on the same line: `INT. LIGHTHOUSE - NIGHT. Maya by the dead lamp.`
+You have to change one habit. In a screenplay, the line that sets a scene is in capitals, alone on
+its line, and here it would look like a cue. Write the panel's description after it, on the same
+line: `INT. LIGHTHOUSE - NIGHT. Maya by the dead lamp.`
 
-`examples/gallery/67-written-like-a-screenplay.script` is one, whose last panel recasts the
-scene with `@cast` and `@staging`:
-[open it in the playground](https://creatoan.github.io/scenet/playground/#example=written-like-a-screenplay).
+`examples/gallery/67-written-like-a-screenplay.script` is an example. Its last panel changes who is
+in the scene, with `@cast` and `@staging`: [open it in the
+playground](https://creatoan.github.io/scenet/playground/#example=written-like-a-screenplay).
 
 ## Pages
 
-**Each PAGE heading is a page**, and the panels under it are laid out on it, as a scene's
-[`pages:`](https://creatoan.github.io/scenet/reference/language/page.html#page-and-pages) would lay them out. Dark Horse leaves "exact
-panel layout" to the artist, and here the compiler is the artist, so a page's panels go into tiers
-by a fixed rule, in reading order:
+**Each PAGE heading is a page.** Scenet arranges the panels under it on that page, as
+[`pages:`](https://creatoan.github.io/scenet/reference/language/page.html#page-and-pages) does in a YAML scene. The rows of a page
+are called tiers. A script does not say how to arrange the panels, so Scenet uses a fixed rule, in
+reading order:
 
 | Panels | Tiers, top to bottom |
 |---|---|
@@ -6600,10 +6622,12 @@ by a fixed rule, in reading order:
 | 9 | 3, 3, 3 |
 | more | rows of three, the extra panels in the earlier tiers: 10 is 3, 3, 2, 2 |
 
-Three tiers is the most up to nine panels, because a page's lettering height assumes three; an odd
-panel takes a tier of its own in the middle, where a beat sits best.
+Up to nine panels, a page has at most three tiers, because Scenet chooses the size of the letters
+for a page of three. With five panels, the odd one gets the middle tier to itself, where it stands
+out best.
 
-**Say otherwise with `@tiers:`**, written right after the PAGE heading and before its first panel:
+**To arrange them differently, use `@tiers:`.** Write it just after the PAGE heading, before the
+first panel:
 
 *Part of a comic script:*
 
@@ -6615,40 +6639,43 @@ PANEL 1
 ...
 ```
 
-That page's first panel takes the top tier alone, and the next two share the one under it. The
-counts must add up to the page's panels; when they do not, or `@tiers:` is written anywhere else,
-it is a `page-layout` error at its line. Anything finer — a panel twice as wide, a tier taller than
-the rest, columns, insets, slants, a panel that bleeds past the trim — is a scene's `pages:`; see
-[Compose a page](https://creatoan.github.io/scenet/howto/compose_a_page.html).
+On this page, the first panel has the top tier to itself, and the next two share the tier under it.
+The numbers must add up to the number of panels on the page. If they do not, or if you write
+`@tiers:` somewhere else, Scenet reports a `page-layout` error on that line.
 
-**A double-page spread is laid out as one page for now.** `PAGES TWO-THREE (double-page spread)`,
-`PAGE 2-3`, `PAGES 2 AND 3` or `PLANCHES 2-3` opens one page named `2-3`, as wide as any other, whose
-panels share its tiers, and a `pages-as-one-page` note says so. A later version may lay a spread out
-as two facing pages.
+For anything more precise, use `pages:` in a YAML scene. There you can make a panel twice as wide or
+a tier taller, and use columns, insets, slanted borders, and panels that go past the edge of the
+printed page. See [Compose a page](https://creatoan.github.io/scenet/howto/compose_a_page.html).
 
-A spread is two pages in a row. `PAGE` always opens one page, so `PAGE 4-9` is one page named `4-9`,
-with the same note: if you mean six pages, give each a heading. `PAGES 4-9` opens none and is
-noted as `looks-like-heading`, since `Pages 1-22` on a title page is only how long the script is.
+**A double-page spread is laid out as one page for now.** A spread is two pages that face each
+other. You can write it as `PAGES TWO-THREE (double-page spread)`, `PAGE 2-3`, `PAGES 2 AND 3` or
+`PLANCHES 2-3`. Scenet makes one page named `2-3`, as wide as the others, and gives a
+`pages-as-one-page` note. A later version may lay it out as two pages side by side.
 
-**The front matter's `page:` sets the format** every page shares: its size, margin, gutters and
-bleed.
-A script has no `pages:` key — its pages are its PAGE headings — so writing one is an error.
+A spread is always two consecutive pages. `PAGE` always starts one page, so `PAGE 4-9` is a single
+page named `4-9`, with the same note. If you mean six pages, write a heading for each. `PAGES 4-9`
+starts no page and gets a `looks-like-heading` note, because a line such as `Pages 1-22` on a title
+page only says how long the script is.
 
-- **A panel on a page is compiled at the size of its frame**, and every panel on it letters at one
-  size, as on any page. The front matter's `panel: {size: ...}` still sizes panels that are on no
-  page.
-- **Panels before the first PAGE heading are on no page.** They compile on their own, as every
-  panel of a script without PAGE headings does.
-- **Page files are numbered by position**: `scenet build story.script` writes the first page to
-  `story.page-1.svg` whatever its heading says, so an excerpt that starts at `PAGE SEVEN` still
-  writes `page-1`. Each panel is written on its own as well, as before.
+**The size of the pages is in the front matter, under `page:`**, with the margin, the gutters (the
+spaces between panels) and the bleed. All pages share them. You cannot write `pages:` in a script,
+because the PAGE headings already say what the pages are. Scenet reports an error if you do.
+
+- **A panel on a page has the size of its place on that page**, and all the panels of a page have
+  letters of the same size. `panel: {size: ...}` in the front matter is only for panels that are on
+  no page.
+- **Panels before the first PAGE heading are on no page.** Scenet compiles each one alone, as it
+  does all the panels of a script with no PAGE headings.
+- **The files of the pages are numbered from 1.** `scenet build story.script` writes the first page
+  to `story.page-1.svg`, even if its heading is `PAGE SEVEN`. It also writes each panel to its own
+  file.
 
 ## A manga, right to left
 
-`direction: rtl` in the front matter makes the whole script read from the top right, as a manga
-is read: the panels of each page, and the balloons of each panel. Nothing is mirrored. A
-character written at `right_third` stands on the right; only what reading decides follows the
-direction, as [`direction`](https://creatoan.github.io/scenet/reference/language/direction.html#direction) explains.
+Write `direction: rtl` in the front matter to have the whole script read from the top right, like a
+manga. This applies to the panels on each page and to the balloons in each panel. Nothing is
+mirrored: a character at `right_third` still stands on the right.
+[`direction`](https://creatoan.github.io/scenet/reference/language/direction.html#direction) explains what changes.
 
 *Part of a manga script:*
 
@@ -6661,47 +6688,48 @@ page: {size: [1280, 1820], margin: 64, gutter: 24, tier_gutter: 36}
 PAGE ONE (splash)
 ```
 
-`(splash)` is a note for the artist, not a count. A manga script numbers each page's panels from
-1 again, which names them by page, `2-1` to `2-4`, and `@over: 1` on page two is panel `2-1`.
+`(splash)` is a note for the artist, and not a number of panels. A manga script often starts the
+panel numbers again on each page. The panels are then named by their page, `2-1` to `2-4`, and on
+page two `@over: 1` means panel `2-1`.
 
-`examples/gallery/64-a-manga-script.script` is two pages of one, the first in colour:
-[open it in the playground](https://creatoan.github.io/scenet/playground/#example=a-manga-script).
+`examples/gallery/64-a-manga-script.script` has two pages, the first in colour: [open it in the
+playground](https://creatoan.github.io/scenet/playground/#example=a-manga-script).
 
 ## French scripts
 
-A Franco-Belgian script is read in its own words. The vocabulary is the
-[Cité internationale de la bande dessinée](https://www.citebd.org/sites/default/files/2023-07/lexique_bd.pdf)'s:
+You can write your script in French, with the words that French and Belgian comics use. They come
+from the vocabulary of the [Cité internationale de la bande
+dessinée](https://www.citebd.org/sites/default/files/2023-07/lexique_bd.pdf):
 
 | French | Means |
 |---|---|
-| `PLANCHE 1 (six cases)` | A page, and its count — `cases` or `vignettes`, in digits or words to *vingt* |
-| `CASE 2`, `VIGNETTE 2`, `Case 2 : La plage.` | A panel. Followed by a number only: `CASE` alone is a word, and a cue |
-| `RÉCITATIF :`, `CARTOUCHE :`, `NARRATIF :` | A caption, exactly as `CAPTION:` — its kind in the parenthetical, `/NAME` for speech |
-| `ONOMATOPÉE : FLOP` | A sound effect, as `SFX:` |
-| `LÉA : « Bonjour. »` | A cue and its line. The space before the colon may be a no-break space, and the guillemets are taken off |
-| `(pensée)`, `(off)`, `(hors champ)` | A thought balloon; off-panel speech |
-| `(murmure)`, `(chuchoté)`; `(cri)`, `(crié)` | A whisper; a shout |
-| `(à voix basse)` | Small type, as `(small)` |
+| `PLANCHE 1 (six cases)` | A page, and how many panels it has: `cases` or `vignettes`, in digits or in words up to *vingt* |
+| `CASE 2`, `VIGNETTE 2`, `Case 2 : La plage.` | A panel. A number must follow: `CASE` alone is an ordinary word, and so a cue |
+| `RÉCITATIF :`, `CARTOUCHE :`, `NARRATIF :` | A caption, exactly like `CAPTION:`, with its kind in parentheses, or `/NAME` for speech |
+| `ONOMATOPÉE : FLOP` | A sound effect, like `SFX:` |
+| `LÉA : « Bonjour. »` | A cue and its dialogue. The space before the colon may be a no-break space. Scenet removes the guillemets |
+| `(pensée)`, `(off)`, `(hors champ)` | The first is a thought balloon. The other two are speech from outside the panel |
+| `(murmure)`, `(chuchoté)`; `(cri)`, `(crié)` | The first two are a whisper. The other two are a shout |
+| `(à voix basse)` | Small letters, like `(small)` |
 
-*Récitatif*, *cartouche* and *narratif* all name the caption box itself (Cité; Alloprof's
-"cartouche (ou récitatif)"; the BnF), which is why they are aliases of `CAPTION` rather than a kind
-of their own: the parenthetical says what the box is doing, `CARTOUCHE (monologue)` for a
-character's thoughts.
+*Récitatif*, *cartouche* and *narratif* are three names for the same thing, the box of a caption
+(Cité; Alloprof's "cartouche (ou récitatif)"; the BnF). To say what kind of caption it is, use the
+parentheses, as in `CARTOUCHE (monologue)` for a character's thoughts.
 
-The delivery words are the ones a source defines. The BnF's sheet on balloons draws a dotted
-outline for a character who *murmure* — *chuchoter* is to murmur, in Larousse — capitals and
-bold for one who *crie*, and smaller type for one who *parle bas*. Any other word, `(hurlé)` say,
-stays a note to the artist, as an English one does.
+For the way a character speaks, Scenet reads only words that a published source defines. The BnF's
+sheet on balloons shows a dotted outline for a character who *murmure*, capitals and bold for one
+who *crie*, and smaller letters for one who *parle bas*. Larousse gives *chuchoter* the meaning of
+*murmurer*. Any other word, such as `(hurlé)`, is a note to the artist, as in English.
 
-`examples/gallery/33-planche.script` is a planche written in French:
-[open it in the playground](https://creatoan.github.io/scenet/playground/#example=planche).
+`examples/gallery/33-planche.script` is a page written in French: [open it in the
+playground](https://creatoan.github.io/scenet/playground/#example=planche).
 
 ### Shots and angles in French
 
-**Shots and angles may be written in French**, in a comic script's `@shot:` and `@angle:` only — the
-YAML language and its schema stay in English. Case, accents, apostrophes and hyphens do not matter,
-and the usual abbreviations are read: `GP`, `P.A.`. The *échelle des plans* maps rung for rung onto
-[the shot ladder](https://creatoan.github.io/scenet/reference/shot_types.html):
+**You can write shots and angles in French**, but only after `@shot:` and `@angle:` in a comic
+script. The YAML language stays in English. Capitals, accents, apostrophes and hyphens make no
+difference, and you can use the usual abbreviations, such as `GP` or `P.A.`. Each French shot
+corresponds to one of [Scenet's shots](https://creatoan.github.io/scenet/reference/shot_types.html):
 
 | French | Abbreviation | Cuts | `shot` |
 |---|---|---|---|
@@ -6714,69 +6742,74 @@ and the usual abbreviations are read: `GP`, `P.A.`. The *échelle des plans* map
 | gros plan | GP | the face | `big_close_up` |
 | très gros plan | TGP | a detail | `extreme_close_up` |
 
-*Gros plan* is `big_close_up` because the French sources put its cut above the shoulders, at the
-face: the BnF's *Créer une BD* ("coupé souvent au-dessus des épaules… s'attache au visage"), the
-Lyon academy's sheet (at the neck), and French Wikipedia's ladder, which has its own
-*plan rapproché épaule* between *plan rapproché* and *gros plan*. Quebec's OQLF defines *gros plan*
-at the shoulders instead; writing `plan rapproché épaule` gets that framing. *Plan général* and
-*plan italien* have no rung of their own, and `medium_full_shot` no French name; none is invented. The
-angles are *plongée* (`high`), *contre-plongée* (`low`) and *angle normal* (`eye_level`).
+In Scenet, *gros plan* is `big_close_up`, which shows the face, because the French sources cut above
+the shoulders. The BnF's *Créer une BD* says so ("coupé souvent au-dessus des épaules… s'attache au
+visage"). The sheet of the Lyon academy cuts at the neck. French Wikipedia has a separate *plan
+rapproché épaule* between *plan rapproché* and *gros plan*. In Quebec, the OQLF defines *gros plan*
+at the shoulders. To get that shot, write `plan rapproché épaule`.
 
-Two planches in the gallery walk the ladder from the farthest shot to the nearest:
-`examples/gallery/65-french-shots-abbreviated.script` in abbreviations, from PE to TGP
-([open it in the playground](https://creatoan.github.io/scenet/playground/#example=french-shots-abbreviated)),
-and `examples/gallery/66-french-shots-in-full.script` vignette by vignette, every name in full
-([open it in the playground](https://creatoan.github.io/scenet/playground/#example=french-shots-in-full)).
-The nearest shots letter nothing: the head fills the panel, and no balloon may cover a face.
+*Plan général* and *plan italien* correspond to none of Scenet's shots, and `medium_full_shot` has
+no French name, so we did not invent any. The angles are *plongée* (`high`), *contre-plongée*
+(`low`) and *angle normal* (`eye_level`).
+
+Two scripts in the gallery show every shot, from the farthest to the nearest.
+`examples/gallery/65-french-shots-abbreviated.script` uses the abbreviations, from PE to TGP ([open
+it in the
+playground](https://creatoan.github.io/scenet/playground/#example=french-shots-abbreviated)).
+`examples/gallery/66-french-shots-in-full.script` uses the full names ([open it in the
+playground](https://creatoan.github.io/scenet/playground/#example=french-shots-in-full)). The
+nearest shots have no text, because the head fills the panel and a balloon may never cover a face.
 
 ## Who a panel draws
 
-The front matter's cast is everybody the scene may draw, not everybody in every panel. A panel
-draws:
+The cast in the front matter is everybody who may appear in the scene. Each panel draws only some of
+them:
 
-- whoever speaks in it, and whoever a sound in it comes from, `SFX (THEO): FWOOMP`;
-- whomever its own `@cast:` or `@staging:` names, `@cast: {BOB: {}}` for somebody who says
-  nothing;
-- whomever the panel it is drawn `@over:` draws.
+- those who speak in it, and those a sound comes from, as in `SFX (THEO): FWOOMP`;
+- those named in its own `@cast:` or `@staging:`. For somebody who is there but says nothing, write
+  `@cast: {BOB: {}}`;
+- those drawn in the panel that it is `@over:`.
 
-Nobody else. A panel of description, captions or sounds only has no cast at all: an
-establishing shot of a street, an insert on a clock. Its setting is drawn, and its lettering
-placed, as in any panel. A staging relation of the front matter that names somebody the panel
-does not draw does not apply in it. The prose is never read for names, so `Maya and Theo by the
-door.` draws whoever the panel's lines and directives name; to draw Theo, who is silent there,
-write `@cast: {THEO: {}}`.
+Scenet never looks for names in the prose. If you write `Maya and Theo by the door.` and Theo says
+nothing, he is not drawn. Add `@cast: {THEO: {}}` to draw him.
 
-A figure that a supplied picture draws is drawn by the picture, whoever speaks: each panel casts
-the figures its picture draws.
+A panel that has only description, captions or sounds draws nobody. This suits a view of a street,
+or a close view of a clock. Its setting and its text are drawn as usual.
+
+A staging relation in the front matter applies only in the panels that draw everybody it names.
+
+If the characters are figures in a picture of yours, each panel has the people that its picture
+contains, whoever speaks.
 
 ## Off-panel speech
 
-Dark Horse writes `CHARACTER (OP):` for a character "speaking from off-panel"; Blambot writes
-`(OFF)`, and screenplays `(O.S.)` or the older `(O.C.)`. All four mean the same here: the line is
-spoken by somebody who is not drawn, and the balloon's tail ends on the frame, on their side —
-see [off-panel speech](https://creatoan.github.io/scenet/reference/language/script.html#sayoff_panel).
+Sometimes a character speaks from outside the panel. Dark Horse writes `CHARACTER (OP):` for this,
+Blambot writes `(OFF)`, and screenplays write `(O.S.)` or the older `(O.C.)`. All four mean the same
+to Scenet: the speaker is not drawn, and the tail of the balloon ends at the frame, on the speaker's
+side. See [off-panel speech](https://creatoan.github.io/scenet/reference/language/script.html#sayoff_panel).
 
-Off panel means in the scene but out of the frame, and the front matter is the scene's cast. So
-`ALICE (OP)` leaves Alice out of **that panel**: out of its cast, and out of every staging relation
-that names her — `ALICE left_of BOB` does not apply there, and a `dropped-relation` note says
-so. All but one: `BOB looking_at ALICE` still holds, and Bob turns toward the side she is heard
-from. Her tail ends on the side she was written to stand on, `at: left_third` being the left, unless
-the cue names one: `ALICE (OP, right)`. Somebody never cast — `PHONE (OP)` — is heard just the
-same, from the side nearer the balloon.
+`ALICE (OP)` leaves Alice out of **that panel** only. The staging relations that name her do not
+apply there: `ALICE left_of BOB` is dropped, and a `dropped-relation` note says so. There is one
+exception. `BOB looking_at ALICE` still applies, and Bob turns toward the side her voice comes from.
 
-A panel whose own `@cast:` draws her, or in which she speaks both on and off panel, is
-`off-panel-speaker`. A panel `@over:` hers does not inherit her absence: it is worked out from each
-panel's own lines.
+That side is the one where she normally stands. With `at: left_third`, it is the left. To choose
+another, write it in the cue: `ALICE (OP, right)`. A speaker who is not in the cast at all, such as
+`PHONE (OP)`, is heard from the side nearer the balloon.
 
-To leave somebody out of a panel who says nothing in it, write `@cast: {BOB: null}` there. As in
-YAML, the relations that name him go with him, each with a `dropped-relation` note. Written for
-somebody who then speaks `(OP)`, it says the same as the cue alone.
+Scenet reports `off-panel-speaker` if the panel's own `@cast:` draws her, or if she speaks both on
+and off panel in it. If another panel is drawn `@over:` this one, Scenet looks at that panel's own
+lines to decide whether she is there.
+
+To leave out somebody who says nothing, write `@cast: {BOB: null}` in the panel. As in YAML, the
+relations that name him are dropped too, each with a `dropped-relation` note. If he then speaks with
+`(OP)`, the result is the same as with the cue alone.
 
 ## One panel over another
 
-Consecutive panels share nearly everything — the place, the weather, who stands where — and
-restating it is where continuity errors get in. `@over:` writes a panel as a change to another,
-exactly as [`over:`](https://creatoan.github.io/scenet/howto/compile_a_sequence.html) does in a YAML scene:
+Panels that follow each other often have the same place, the same weather, and the same people in
+the same positions. If you write all this again each time, you may make a mistake. With `@over:`,
+you write only what changes from another panel, as with [`over:`](https://creatoan.github.io/scenet/howto/compile_a_sequence.html) in a YAML
+scene:
 
 *Part of a comic script:*
 
@@ -6790,28 +6823,30 @@ PANEL 2
 @shot: close_up
 ```
 
-Panel 2 inherits panel 1's directives and replaces its shot. It never inherits dialogue: each
-panel's lines are its own. A label is looked up on the same page first, so `@over: 1` on page two
-is panel `2-1`, and then as a panel's whole name, `1-3`. It may name a panel further down. A panel
-that does not exist, a cycle, or a panel over itself is one `composition` finding, at the `@over:`
-line.
+Panel 2 has the same directives as panel 1, except for its shot. It does not take the dialogue: each
+panel has only its own lines.
+
+Scenet looks for the panel you name on the same page first. So on page two, `@over: 1` is panel
+`2-1`. Then it looks for a panel with that full name, such as `1-3`. The panel can also come later
+in the script. If it does not exist, or if the panels go round in a circle, or if a panel is over
+itself, Scenet reports `composition` on the `@over:` line.
 
 ## Prose is never interpreted
 
-"Alice and Bob face each other on a rainy street corner" is not parsed, not
-natural-language-processed, and does not affect the output in any way. It is kept because
-a script is a document people read, and stripping the description would make the file
-worse for its primary audience.
+If you write "Alice and Bob face each other on a rainy street corner", Scenet does not draw any
+rain. It keeps the sentence for the people who read the script, and the sentence does not change the
+picture.
 
-If you want the rain, say so with a directive: `@setting: {weather: rain}` draws it. The
-description beside it is never read by the compiler.
+To get rain, use a directive: `@setting: {weather: rain}`.
 
-It is read by people, though, and not only the artist: a panel's prose is its
-[`description`](https://creatoan.github.io/scenet/reference/language/description.html#description), what accessible output reads to somebody
-who cannot see the panel. Its lines become one paragraph, and Markdown's markers round a word
-(`**Alice**`, `_up_`) are taken off. **Everything** the prose says is read — a note to the artist,
-`NOTE: redraw the rain.`, included — so when the reader should hear something else, write it as a
-directive, which is kept exactly as written and wins over the prose:
+The prose does have one use. It becomes the panel's
+[`description`](https://creatoan.github.io/scenet/reference/language/description.html#description), which a screen reader reads to
+somebody who cannot see the panel. Scenet joins the lines into one paragraph, and removes Markdown's
+marks around a word, as in `**Alice**` or `_up_`.
+
+**Everything** in the prose is read aloud, including a note to the artist such as `NOTE: redraw the
+rain.` If you want the reader to hear something else, write a directive. Scenet uses it in place of
+the prose, exactly as you wrote it:
 
 *Part of a comic script:*
 
@@ -6821,15 +6856,15 @@ PANEL 1
 NOTE: redraw the rain, heavier.
 ```
 
-A panel drawn `@over:` another does not inherit its prose: it is a different picture. A description
-in the front matter is refused, since every panel would inherit it. A line of prose holding a
-character an SVG cannot hold is reported at that line.
+A panel drawn `@over:` another does not take its prose, because it is a different picture. Scenet
+refuses a description in the front matter, since every panel would have the same one. If a line of
+prose contains a character that an SVG file cannot contain, Scenet reports that line.
 
 ## Front matter
 
-A script is dialogue and camera direction. It has no way to say who `ALICE` *is*, which
-puppet she uses, or where she stands. That comes from a YAML preamble between `---`
-fences:
+A script says what people say and how the camera looks at them. It does not say which drawn
+character `ALICE` is, or where she stands. You write this in YAML at the top of the file, between
+two `---` lines:
 
 *Part of examples/gallery/13-comic-script.script:*
 
@@ -6852,19 +6887,19 @@ PANEL 1
 ...
 ```
 
-Everything in the front matter is a default every panel inherits — exactly the same
-mechanism as [shared defaults in a sequence](https://creatoan.github.io/scenet/howto/compile_a_sequence.html#shared-defaults) — and so a
-`description`, which says what one panel shows, is refused there, and so is a `script`, since a
-script's lines are its cues. The front matter also holds the
-[document's own keys](https://creatoan.github.io/scenet/reference/language/document.html): `scenet: 1`, `$schema`, `meta`, and
-`kind: scene`, which is the only kind a comic script is.
+What you write in the front matter applies to every panel, like the [shared defaults of a
+sequence](https://creatoan.github.io/scenet/howto/compile_a_sequence.html#shared-defaults). Scenet refuses two keys there. A `description`
+says what one panel shows. A `script` is not needed, because the dialogue is in the script itself.
 
-`direction: rtl` there makes the whole script read from the top right, as a manga does; see
-[`direction`](https://creatoan.github.io/scenet/reference/language/direction.html#direction). It is the script's, never one panel's, so
-`@direction:` under a PANEL heading is refused.
+You can also write the [document's own keys](https://creatoan.github.io/scenet/reference/language/document.html) there: `scenet: 1`,
+`$schema`, `meta`, and `kind: scene`, the only kind that a comic script can be.
 
-Note the actor ids are written in caps here, to match the speaker cues. That is a
-convention, not a requirement; the ids simply have to agree.
+`direction: rtl` there makes the whole script read from the top right, like a manga; see
+[`direction`](https://creatoan.github.io/scenet/reference/language/direction.html#direction). It is for the whole script, so Scenet
+refuses `@direction:` under a PANEL heading.
+
+In the example, the ids of the characters are in capitals, like the cues. They do not have to be,
+but the id and the cue must match.
 
 ## From Python
 
@@ -6897,20 +6932,18 @@ assert panels["1"].script[0].text == "Is anyone there?"
 assert panels["2"].script[0].kind.value == "whisper"
 ```
 
-Panel names come straight from the heading, so `PANEL 1` becomes `"1"`. The CLI uses
-them as filename suffixes: `umbrella.script` compiles to `umbrella.1.svg`,
-`umbrella.2.svg`.
+The name of a panel is the number in its heading, so `PANEL 1` is `"1"`. The command line uses it in
+the names of the files: `umbrella.script` gives `umbrella.1.svg` and `umbrella.2.svg`.
 
-`parse_script` gives you IR;
-`load_script` reads a file; and
-`scenet.compile` dispatches on the `.script`
-extension so you do not have to care.
+`parse_script` reads the text of a script and
+returns its panels, checked but not compiled. `load_script` does the same from a file. To compile a script, give
+its path to `scenet.compile`, which recognises the extension
+`.script`.
 
 ## The front matter is not optional in practice
 
-A script whose cues name nobody in its cast will not parse at all. Validation is total, so a
-speaker cue naming somebody who is not in the cast is an error at parse time rather than a blank
-balloon discovered later:
+Every character who speaks must be in the cast, and the cast is in the front matter. If a cue names
+somebody who is not there, Scenet stops with an error and does not draw an empty balloon:
 
 ```python
 from scenet import ScriptSyntaxError, parse_script
@@ -6922,18 +6955,17 @@ except ScriptSyntaxError as exc:
     assert "ALICE" in str(exc)
 ```
 
-That is the first error you will hit when adapting an existing script: every speaker cue
-needs a matching entry in the front-matter cast.
+This is the first error you are likely to see when you use a script that you already have. Add each
+speaker to the cast.
 
 ## Both frontends produce the same IR
 
-This is the point of the whole arrangement. `script_front` computes no coordinates and
-knows nothing about geometry; it produces the same
-`PanelIR` the YAML frontend does, and everything downstream is
-unaware that a second syntax exists.
+Whether you write a comic script or YAML, Scenet turns it into the same thing, a `PanelIR`, before it works out the layout. So the same panel gives the same picture in
+both, and you can choose the one you prefer.
 
-Adding a third syntax means adding a parser and one line in the extension table. Nothing
-else changes.
+This also matters if you work on Scenet's code. The part that reads scripts, `script_front`,
+calculates no positions, and the rest of the program does not know which syntax a document came
+from. To add a third syntax, you write a parser and add one line to the table of extensions.
 
 <!-- scenet-spec:part=characters -->
 # Characters
@@ -9174,7 +9206,7 @@ script:
 | Says | The camera stepped back so the cast would fit in the frame |
 | Keys | [`camera.shot`](https://creatoan.github.io/scenet/reference/language/camera.html#camerashot), [`cast`](https://creatoan.github.io/scenet/reference/language/cast.html#cast), [`panel.size`](https://creatoan.github.io/scenet/reference/language/panel.html#panelsize) |
 | Since | 0.1 |
-| In the gallery | [Two characters](https://creatoan.github.io/scenet/gallery.html#two-characters), [Depth and overlap](https://creatoan.github.io/scenet/gallery.html#depth-and-overlap), [The camera retreats](https://creatoan.github.io/scenet/gallery.html#the-camera-retreats), [Poses and facing](https://creatoan.github.io/scenet/gallery.html#poses-and-facing), [A sequence](https://creatoan.github.io/scenet/gallery.html#a-sequence), [A comic script](https://creatoan.github.io/scenet/gallery.html#a-comic-script), [Ten expressions](https://creatoan.github.io/scenet/gallery.html#ten-expressions), [Insets](https://creatoan.github.io/scenet/gallery.html#insets), [A Dark Horse script](https://creatoan.github.io/scenet/gallery.html#a-dark-horse-script), [A French script](https://creatoan.github.io/scenet/gallery.html#a-french-script), [A manga, right to left](https://creatoan.github.io/scenet/gallery.html#a-manga-right-to-left), [A complete panel](https://creatoan.github.io/scenet/gallery.html#a-complete-panel) |
+| In the gallery | [Two characters](https://creatoan.github.io/scenet/gallery.html#two-characters), [Who is drawn in front](https://creatoan.github.io/scenet/gallery.html#who-is-drawn-in-front), [The camera retreats](https://creatoan.github.io/scenet/gallery.html#the-camera-retreats), [Poses and facing](https://creatoan.github.io/scenet/gallery.html#poses-and-facing), [A sequence](https://creatoan.github.io/scenet/gallery.html#a-sequence), [A comic script](https://creatoan.github.io/scenet/gallery.html#a-comic-script), [Ten expressions](https://creatoan.github.io/scenet/gallery.html#ten-expressions), [Insets](https://creatoan.github.io/scenet/gallery.html#insets), [A Dark Horse script](https://creatoan.github.io/scenet/gallery.html#a-dark-horse-script), [A French script](https://creatoan.github.io/scenet/gallery.html#a-french-script), [A manga, right to left](https://creatoan.github.io/scenet/gallery.html#a-manga-right-to-left), [A complete panel](https://creatoan.github.io/scenet/gallery.html#a-complete-panel) |
 
 **Why it happens.** A shot type is a crop landmark and a headroom, in head-heights, so a close-up of one person is a fixed scale. Two people side by side at that scale can be wider than the panel. So can one figure at a shot that crops it at its feet -- a person pointing in a narrow panel, a dog -- which a close-up would let run off the edges. And figures on one ground line have their feet level, so a short one beside a tall one, or somebody seated beside somebody standing, can drop below the frame at a shot composed on the tall head, or lose its feet at a long or full shot. Everyone shorter than the tallest is shown at least down to the line of the next closer shot: at a medium shot, to the chest. Rather than crop somebody out, the camera retreats -- keeps the shot's headroom, at a smaller scale -- and the note says by how much, as a share of the framing that was asked for, and what it retreated for.
 
@@ -12174,7 +12206,7 @@ script:
 
 ## Placement zones
 
-A balloon may prefer one of nine zones, the weakest rule there is: the compiler overrules it before it covers a face.
+Four balloons ask for the four corners, but a balloon only leans toward its zone and stays near the person who speaks.
 
 `05-placement-zones.panel.yaml`
 
@@ -12307,20 +12339,20 @@ script:
   - say: {by: alice, text: "You have grown."}
 ```
 
-## Depth and overlap
+## Who is drawn in front
 
-One character drawn in front of another, the depth that lets two figures share space on purpose.
+Who is drawn in front of whom, and in which order people stand from left to right.
 
 It gives the note `camera-retreated`: no fault, since a note never stops a document.
 
 `09-depth.panel.yaml`
 
 ```yaml
-# Depth, and the two ways to say every ordering.
+# Who is drawn in front, and the two ways to say every order.
 #
-# `in_front_of` and `behind` set painter order, so one figure is drawn over another.
-# Non-overlap is a REQUIRED constraint and the solver normally pushes actors apart;
-# depth is what lets them share space on purpose.
+# `in_front_of` and `behind` say who is drawn over whom. They move nobody: Scenet always
+# keeps people apart. So the order shows only where the marks around one head, such as
+# drops of sweat, reach another person. Here nobody has marks.
 #
 # `left_of` and `right_of` are the same relation written from either end. Both are
 # resolved into a single linear ordering at parse time, because Cassowary is a linear
@@ -12334,7 +12366,7 @@ camera:
   shot: medium_shot
 
 cast:
-  back:  {reference: alice, pose: hands_on_hips, at: left_third}
+  back:  {reference: alice, pose: hands_on_hips, at: left_edge}
   near:  {reference: bob,   pose: arms_crossed,  at: center, facing: left}
   far:   {reference: alice, pose: pointing,      at: right_third}
 
@@ -12480,6 +12512,9 @@ It gives the note `camera-retreated`: no fault, since a note never stops a docum
 # Mappings merge recursively; lists replace wholesale. Anything alongside `panels:` is
 # a default every panel inherits -- but the document's own keys at the top, which say
 # which language it is written in and that it is a scene.
+#
+# The last panel is Bob's alone: `alice: null` leaves Alice out, and `staging: []` empties
+# the list of relations, which all name her.
 
 scenet: 1
 kind: scene
@@ -12510,7 +12545,9 @@ panels:
     over: reaction
     camera: {shot: close_up, angle: low}
     cast:
-      bob: {pose: hands_on_hips}
+      alice: null
+      bob: {pose: hands_on_hips, at: center}
+    staging: []
     script:
       - say: {by: bob, text: "Fine. Talk.", kind: shout}
 ```
@@ -12530,6 +12567,7 @@ panel:
 cast:
   ALICE: {reference: alice, pose: pointing,     at: left_third}
   BOB:   {reference: bob,   pose: arms_crossed, at: right_third, facing: left}
+setting: {place: street, weather: rain}
 staging:
   - ALICE left_of BOB
   - ALICE looking_at BOB
@@ -12631,15 +12669,12 @@ camera:
   shot: medium_close_up
 
 cast:
-  alice: {reference: alice, at: left_edge}
-  bob:   {reference: bob,   at: right_edge, facing: left}
-
-staging:
-  - alice left_of bob
+  alice: {reference: alice, pose: shrugging, at: center}
 
 script:
-  - say: {by: alice, text: "Room enough?"}
-  - say: {by: bob,   text: "Only just."}
+  - caption: {text: "The words stop at the margin.", prefer: top_left}
+  - say: {by: alice, text: "My arms do not."}
+  - caption: {text: "Here too.", prefer: top_right}
 ```
 
 ## Captions
@@ -12938,7 +12973,7 @@ panels:
 
 ## Caption tones
 
-Three caption tones, over the pale noon sky that shows why a caption box needs one.
+The same caption box in white, grey and black: on a pale sky the white one is hard to see and the black one stands out.
 
 `22-caption-tones.panel.yaml`
 
@@ -14061,7 +14096,7 @@ keep_out:
 
 ## A yellow caption
 
-The yellow locale caption in a tinted panel: a pale yellow with the value of a grey, which is what it becomes in monochrome.
+The yellow caption that says where and when, which becomes a light grey in black and white.
 
 `39-warm-caption.panel.yaml`
 
@@ -14294,16 +14329,16 @@ panels:
 
 ## A sound pulled to a zone
 
-A sound placed by who makes it but pulled toward the zone it prefers, turned clockwise or the other way.
+A sound sits by the person who makes it, and leans a little toward the zone it prefers, turned to the left or to the right.
 
 `43-sound-pulled-to-a-zone.panel.yaml`
 
 ```yaml
 # A sound pulled toward a zone.
 #
-# A sound effect `from:` somebody is placed near them. Give it a `prefer:` too and the zone
-# pulls it: still by its source, but on the side you asked for. With no source at all,
-# `prefer:` alone says where it would like to sit.
+# A sound effect `from:` somebody is placed near them. Give it a `prefer:` too and it leans
+# a little toward that zone, still by its source. With no source at all, `prefer:` alone
+# says where it would like to sit.
 #
 # `rotate` turns it clockwise, in degrees from -45 to 45: positive leans its top to the
 # right, negative to the left. Like everything about a sound, it is applied to the letters'
@@ -14328,7 +14363,7 @@ script:
 
 ## The other five zones
 
-The five zones between the corners, from the top center to the bottom center, each still only a wish.
+Five balloons ask for the zones between the corners, and each one stays near the person who speaks.
 
 `44-the-other-zones.panel.yaml`
 
@@ -14339,8 +14374,8 @@ The five zones between the corners, from the top center to the bottom center, ea
 # right. The four corners have an example of their own; these are the five between them.
 #
 # A zone is still the weakest wish in the language. A balloon never covers a face, never
-# overlaps another balloon and never breaks reading order, and only then does it get as
-# close to its zone as it can.
+# overlaps another balloon and never breaks reading order. It also stays near the person who
+# speaks, so it leans toward its zone more than it reaches it.
 
 panel:
   size: [1200, 900]
@@ -14438,7 +14473,7 @@ script:
 
 ## In front of the cast
 
-A mass on the foreground plane, drawn over the cast like a doorway in silhouette, beside masses spanning the center and the full width.
+A mass on the foreground plane is drawn over the cast: here a dark building, with Alice's arm behind it.
 
 `47-in-front-of-the-cast.panel.yaml`
 
@@ -14447,8 +14482,8 @@ A mass on the foreground plane, drawn over the cast like a doorway in silhouette
 #
 # Masses on the `near`, `mid` and `far` planes stand behind everybody. One on `foreground`
 # is drawn over the cast, the way a doorway in silhouette is, and darkest of all: reading
-# front to back, a mass never gets darker. Here it is the edge of the door Alice is looking
-# out of.
+# front to back, a mass never gets darker. Here it is the corner of a
+# building, and Alice's arm goes behind it.
 #
 # `spans` says how much of the width a mass covers: `full`, the default, written out here,
 # `left`, `right`, or `center` -- the hill in the distance.
@@ -14466,10 +14501,10 @@ setting:
     - {kind: sky,        plane: far,        spans: full}
     - {kind: solid,      plane: far,        spans: center}
     - {kind: ground,     plane: near,       spans: full}
-    - {kind: structural, plane: foreground, spans: left}
+    - {kind: building,   plane: foreground, spans: left}
 
 cast:
-  alice: {reference: alice, at: center, facing: right}
+  alice: {reference: alice, at: left_third, facing: left, pose: pointing}
   bob:   {reference: bob,   at: right_third, facing: left}
 
 staging:
@@ -14704,7 +14739,7 @@ keep_out:
 
 ## A JPEG behind the cast
 
-A photograph supplied as a JPEG, told from a PNG by its first bytes; its size alone shapes the panel.
+A painted harbour, supplied as a JPEG file, behind Alice and Bob.
 
 `52-a-jpeg.panel.yaml`
 
