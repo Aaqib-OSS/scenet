@@ -201,6 +201,9 @@ the table:
 
 Open each example in the playground, change something, and see what moves.
 
+- [An umbrella for two](https://creatoan.github.io/scenet/playground/#example=umbrella-for-two)
+  is a whole story on one page, with no picture file. The playground opens on it. Change what
+  Alice thinks in `mine`.
 - [Two characters](https://creatoan.github.io/scenet/playground/#example=two-characters)
   is the panel you just wrote. Change `shot: medium_shot` to `shot: full_shot`. The camera
   no longer needs to step back, and the note goes away.
@@ -208,8 +211,6 @@ Open each example in the playground, change something, and see what moves.
   adds a part that this chapter left out, the
   [`setting`](../reference/language/setting.md): the docks, at night, in the rain. Try
   `time: day`.
-- [A tour](https://creatoan.github.io/scenet/playground/#example=tour) is a
-  whole page. It uses many of the things that the next chapters teach.
 
 ## Check it
 

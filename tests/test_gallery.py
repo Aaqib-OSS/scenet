@@ -46,6 +46,7 @@ from scenet.safe_yaml import load
 from scenet.schema import panel_schema, scene_schema
 from tests import myst, script_forms
 from tests.plain_ids import plain
+from tests.tour_page import TOUR_PAGE
 from tests.under_mutmut import reads_the_source
 from tests.written import Written, read, read_file, union, vocabulary
 
@@ -59,9 +60,10 @@ IDS = [entry["file"] for entry in ENTRIES]
 EXAMPLE_IDS = [entry["id"] for entry in ENTRIES]
 #: How many examples the manifest had when ids came (#408): what a draft's position can be.
 LEGACY_SIZE = 74
-LEGACY_TOUR = 37  # 38-tour was the thirty-eighth entry
-TOUR = "38-tour.scene.yaml"
+LEGACY_TOUR = 37  # the tour, retired since, was the thirty-eighth entry
 TOUR_ID = "tour"
+#: The page the playground opens on, which the README and the home page show too.
+START_ID = "umbrella-for-two"
 
 #: The longest title the gallery's menu shows whole, at a phone's width as at a desk.
 MAX_TITLE = 28
@@ -167,14 +169,21 @@ class TestExamplesHaveStableIds:
         assert {entry["id"]: entry["file"] for entry in swapped} == {
             entry["id"]: entry["file"] for entry in ENTRIES
         }
-        assert set(MANIFEST["legacy"]) <= {entry["id"] for entry in swapped}
+        assert set(MANIFEST["legacy"]) <= {entry["id"] for entry in swapped} | set(
+            MANIFEST["retired"]
+        )
+
+    def test_the_tour_is_retired(self):
+        """Its id is given up, never reused: an old link opens the start example and says so."""
+        assert TOUR_ID in MANIFEST["retired"]
+        assert TOUR_ID not in EXAMPLE_IDS
 
     def test_start_is_an_id(self):
         assert MANIFEST["start"] in EXAMPLE_IDS
 
 
 class TestTheGalleryIsGuided:
-    """The playground walks the gallery as a tutorial (#237): by theme, from a tour, with a
+    """The playground walks the gallery as a tutorial (#237): by theme, with a
     sentence on each example and a link to the page that explains it."""
 
     def test_the_groups_are_named_once_each(self):
@@ -191,9 +200,9 @@ class TestTheGalleryIsGuided:
         used = {entry["group"] for entry in ENTRIES}
         assert [group for group in MANIFEST["groups"] if group not in used] == []
 
-    def test_the_gallery_starts_on_the_tour(self):
+    def test_the_gallery_starts_on_the_umbrella_page(self):
         """The playground opens on it and lists it first: first in the first group."""
-        assert MANIFEST["start"] == TOUR_ID
+        assert MANIFEST["start"] == START_ID
         (start,) = [entry for entry in ENTRIES if entry["id"] == MANIFEST["start"]]
         assert start["group"] == MANIFEST["groups"][0]
 
@@ -245,13 +254,13 @@ class TestTheGalleryIsGuided:
 
 
 class TestTheTour:
-    """The example the playground opens on shows, on one page and in colour, what Scenet
+    """A test page shows, on one page and in colour, what Scenet
     letters: a picture behind posed puppets, the figures a picture draws, and every kind of
     thing it letters. And it says nothing it would then have to explain."""
 
     @staticmethod
     def _book():
-        return scenet.compile(GALLERY / TOUR)
+        return scenet.compile(TOUR_PAGE)
 
     def test_it_is_one_page(self):
         assert len(self._book().pages) == 1
@@ -260,7 +269,7 @@ class TestTheTour:
         book = self._book()
         assert book.notes == ()
         assert {name: result.notes for name, result in book.panels.items() if result.notes} == {}
-        assert diagnose_file(GALLERY / TOUR) == []
+        assert diagnose_file(TOUR_PAGE) == []
 
     def test_it_letters_over_a_supplied_picture_and_its_figures(self):
         cores = [result.core for result in self._book().panels.values()]
